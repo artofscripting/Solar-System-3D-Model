@@ -1,5 +1,7 @@
 # 🌌 3D Solar System Simulator
 
+Live demo: https://artofscripting.github.io/Solar-System-3D-Model/solar_system.html
+
 An interactive 3D visualization of our Solar System built with Three.js. Explore planets, moons, dwarf planets, asteroids, and comets in stunning 3D.
 
 ![3D Solar System Screenshot](Screenshot.png)
