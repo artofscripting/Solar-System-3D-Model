@@ -1,0 +1,9 @@
+# Asset-builder download cache and its Node dependency (see tools/build_assets.py)
+tools/.cache/
+tools/node_modules/
+tools/package.json
+tools/package-lock.json
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
