@@ -8,6 +8,11 @@
 //   moons     JPL Horizons osculating elements at JD 2461200.5 (2026-06-09), ecliptic J2000,
 //             advanced with each moon's mean sidereal period
 //   the Moon  analytic lunar theory (src/core/astro.js)
+//   visitors  bodies from other stars on unbound paths (e > 1): JPL Small-Body Database, given
+//             by perihelion distance and date instead of a period
+// A body with a map shows that map. One without (most small moons and asteroids here) is drawn
+// from its measured size, shape and colour with a generated surface; `info.note` says which of
+// those have never been seen up close at all.
 // Rotation: IAU WGCCRE pole (right ascension, declination) and prime meridian W = w0 + rate * d.
 // Radii are in km; `radii` is [toward prime meridian, polar, sideways] for non-spherical bodies.
 
@@ -19,6 +24,10 @@ const kepler = (o) => ({ kind: "kepler", ...o });
 const EPOCH = 2461200.5; // epoch of the Horizons moon elements and most SBDB elements
 const moonOrbit = (a, e, i, node, argp, M, period) => kepler({ a, e, i, node, argp, M, epoch: EPOCH, period });
 const spin = (hours, ra = 270, dec = 66.56, w0 = 0) => ({ ra, dec, w0, rate: (360 * 24) / hours });
+
+const NOTE_GENERATED = "Surface: generated to match its measured size, shape and colour. Spacecraft have photographed it, but no map of it is included here.";
+const NOTE_UNSEEN = "Surface: an artist's impression. It has never been seen as more than a point of light; its size and orbit are measured.";
+const NOTE_DISTANT = "Surface: an artist's impression. Spacecraft have seen it only from far off, a few pixels across; its size and orbit are measured.";
 
 /** Thin haze shell for bodies whose real atmosphere is too thin (or too deep) to raymarch literally. */
 const haze = (radius, rgb, tau, { scale = 0.004, top = 0.03, g = 0.55 } = {}) => {
@@ -191,6 +200,11 @@ export const BODIES = [
     tex: { map: "jupiter.jpg", hi: "jupiter_8k.jpg" },
     surface: { ls: 0, limb: 0.45, gain: 1.05 },
     atmosphere: haze(71492, [0.75, 0.82, 1.0], 0.05),
+    // Faint rings of dust knocked off the small inner moons: the halo, the narrow main ring, and
+    // the two wide gossamer rings that reach out to the orbits of Amalthea and Thebe. They are
+    // drawn thousands of times denser than they are (the real ones block a few millionths of
+    // the light), or they would not show at all.
+    rings: { inner: 92000, outer: 226000, opacity: 1, color: [0.8, 0.68, 0.56], bands: [[107000, 14000, 0.014], [125800, 3200, 0.085], [156000, 26000, 0.012], [203000, 22000, 0.007]] },
     info: {
       description: "Jupiter is the largest planet in our solar system. Its Great Red Spot is a storm larger than Earth that has been raging for centuries.",
       wiki: "https://en.wikipedia.org/wiki/Jupiter",
@@ -244,6 +258,43 @@ export const BODIES = [
       description: "Callisto is the most heavily cratered object in the Solar System and may have a subsurface ocean.",
       wiki: "https://en.wikipedia.org/wiki/Callisto_(moon)", diameter: "4,821 km", orbitalPeriod: "16.7 days",
       facts: ["Most cratered object known", "May have subsurface ocean", "Ancient, unchanged surface"],
+    },
+  },
+
+  {
+    id: "amalthea", name: "Amalthea", type: "moon", parent: "jupiter", radius: 83.5, radii: [125, 64, 73], color: 0xb0624a,
+    orbit: moonOrbit(181998.8, 0.006727, 2.039, 328.84193, 287.45868, 6.08889, 0.4981791),
+    rot: { sync: true },
+    surface: { ls: 0.8, procedural: { base: [0.5, 0.26, 0.18], seed: 4.4 }, lumpy: 0.09 },
+    info: {
+      description: "Amalthea is the largest of Jupiter's small inner moons and one of the reddest bodies in the Solar System, dusted with sulphur thrown out by Io's volcanoes. It circles inside Io's orbit in half a day.",
+      wiki: "https://en.wikipedia.org/wiki/Amalthea_(moon)", diameter: "250 × 146 × 128 km", orbitalPeriod: "12 hours", discoveredBy: "E. E. Barnard (1892)",
+      facts: ["The last moon discovered by eye at a telescope", "Dust knocked off it feeds one of Jupiter's gossamer rings", "So light for its size that it must be a loose pile of ice and rubble"],
+      note: NOTE_GENERATED,
+    },
+  },
+  {
+    id: "thebe", name: "Thebe", type: "moon", parent: "jupiter", radius: 49.3, radii: [58, 42, 49], color: 0x9c7a68,
+    orbit: moonOrbit(222392.1, 0.015481, 2.94415, 320.19597, 120.17306, 209.90675, 0.674536),
+    rot: { sync: true },
+    surface: { ls: 0.8, procedural: { base: [0.42, 0.3, 0.25], seed: 6.2 }, lumpy: 0.1 },
+    info: {
+      description: "Thebe is a small inner moon of Jupiter, orbiting between Amalthea and Io. Dust from its surface makes the outermost and faintest of Jupiter's rings, which ends at its orbit.",
+      wiki: "https://en.wikipedia.org/wiki/Thebe_(moon)", diameter: "116 × 98 × 84 km", orbitalPeriod: "16.2 hours", discoveredBy: "Voyager 1 (1979)",
+      facts: ["Marks the outer edge of Jupiter's ring system", "Photographed by the Galileo orbiter"],
+      note: NOTE_GENERATED,
+    },
+  },
+  {
+    id: "himalia", name: "Himalia", type: "moon", parent: "jupiter", radius: 70, radii: [75, 60, 60], color: 0x8f8f8f,
+    orbit: moonOrbit(11500207.0, 0.154093, 28.48958, 35.40256, 49.48698, 210.95479, 250.56),
+    rot: spin(7.782),
+    surface: { ls: 0.8, procedural: { base: [0.3, 0.3, 0.3], seed: 8.9 }, lumpy: 0.08 },
+    info: {
+      description: "Himalia is the largest of Jupiter's irregular moons: a captured asteroid on a wide, tilted orbit 11.5 million km out, 27 times farther than Io. It leads a family of smaller moons that share its orbit and were probably chipped from it.",
+      wiki: "https://en.wikipedia.org/wiki/Himalia_(moon)", diameter: "about 140 km", orbitalPeriod: "250 days", discoveredBy: "Charles Perrine (1904)",
+      facts: ["Takes 250 days to circle Jupiter", "Orbit tilted 28° to the paths of the big moons"],
+      note: NOTE_DISTANT,
     },
   },
 
@@ -353,6 +404,81 @@ export const BODIES = [
     },
   },
 
+  {
+    id: "hyperion", name: "Hyperion", type: "moon", parent: "saturn", radius: 135, radii: [180, 102.5, 133], color: 0xb9a58c,
+    orbit: moonOrbit(1484889.2, 0.095952, 27.05395, 169.52312, 74.1822, 112.72988, 21.276609),
+    rot: spin(312, 30, 20),   // it tumbles chaotically: no axis or period holds for long
+    surface: { ls: 0.8, procedural: { base: [0.5, 0.43, 0.35], seed: 5.7 }, lumpy: 0.16 },
+    info: {
+      description: "Hyperion is one of the largest moons known to be thoroughly irregular in shape, and it tumbles chaotically: its spin axis wanders so much that its orientation cannot be predicted. Cassini found it riddled with deep, sharp-edged craters, like a sponge.",
+      wiki: "https://en.wikipedia.org/wiki/Hyperion_(moon)", diameter: "360 × 266 × 205 km", orbitalPeriod: "21.3 days", discoveredBy: "Bond, Bond & Lassell (1848)",
+      facts: ["Little more than half as dense as water ice: full of empty space inside", "Kept in step with Titan: four of Titan's orbits to three of its own"],
+      note: NOTE_GENERATED,
+    },
+  },
+  {
+    id: "phoebe", name: "Phoebe", type: "moon", parent: "saturn", radius: 106.5, color: 0x4a443e,
+    orbit: moonOrbit(12968392.2, 0.173367, 172.84461, 271.04504, 9.90538, 247.51665, 550.31),
+    rot: spin(9.2735, 356.9, 77.8),
+    surface: { ls: 0.8, procedural: { base: [0.12, 0.11, 0.1], seed: 1.6 }, lumpy: 0.05 },
+    info: {
+      description: "Phoebe circles Saturn backwards, 13 million km out: a dark, battered body captured long ago, probably from the Kuiper belt. Dust knocked off it forms a vast, faint ring and drifts inward to stain the leading face of Iapetus.",
+      wiki: "https://en.wikipedia.org/wiki/Phoebe_(moon)", diameter: "213 km", orbitalPeriod: "550 days (retrograde)", discoveredBy: "W. H. Pickering (1899)",
+      facts: ["The first moon discovered by photography", "Cassini flew past it in June 2004", "Reflects only 6% of the light that falls on it"],
+      note: NOTE_GENERATED,
+    },
+  },
+  // Janus and Epimetheus share an orbit: every four years the inner one catches the other up and
+  // they trade places. That exchange is not modelled; these are their orbits after the swap of 2026.
+  {
+    id: "janus", name: "Janus", type: "moon", parent: "saturn", radius: 89.5, radii: [101.5, 76.3, 92.5], color: 0xbfbab2,
+    orbit: moonOrbit(152053.3, 0.005421, 27.8924, 169.61725, 192.3532, 92.09535, 0.6946598),
+    rot: { sync: true },
+    surface: { ls: 0.7, procedural: { base: [0.55, 0.53, 0.5], seed: 2.5 }, lumpy: 0.07 },
+    info: {
+      description: "Janus shares its orbit with Epimetheus, just beyond the main rings. The two circle Saturn only 50 km apart in distance; about every four years the inner one catches the outer one up, and instead of colliding they swap orbits.",
+      wiki: "https://en.wikipedia.org/wiki/Janus_(moon)", diameter: "203 × 185 × 153 km", orbitalPeriod: "16.7 hours", discoveredBy: "Audouin Dollfus (1966)",
+      facts: ["Last traded places with Epimetheus in January 2026", "The exchange itself is not shown here: these are the orbits they hold until 2030"],
+      note: NOTE_GENERATED,
+    },
+  },
+  {
+    id: "epimetheus", name: "Epimetheus", type: "moon", parent: "saturn", radius: 58.1, radii: [64.9, 53.1, 57], color: 0xb4afa8,
+    orbit: moonOrbit(152017.4, 0.012441, 27.72603, 169.22887, 282.31627, 35.05361, 0.6943362),
+    rot: { sync: true },
+    surface: { ls: 0.7, procedural: { base: [0.52, 0.5, 0.47], seed: 7.4 }, lumpy: 0.1 },
+    info: {
+      description: "Epimetheus is the smaller of Saturn's two co-orbital moons. It and Janus were long mistaken for a single body, until Voyager 1 showed two moons on almost the same path.",
+      wiki: "https://en.wikipedia.org/wiki/Epimetheus_(moon)", diameter: "130 × 114 × 106 km", orbitalPeriod: "16.7 hours", discoveredBy: "Richard Walker (1966); confirmed 1980",
+      facts: ["Shares its orbit with Janus", "The two swap places about every four years"],
+      note: NOTE_GENERATED,
+    },
+  },
+  {
+    id: "prometheus", name: "Prometheus", type: "moon", parent: "saturn", radius: 43.1, radii: [67.8, 29.7, 39.7], color: 0xc4bfb6,
+    orbit: moonOrbit(140028.1, 0.005768, 28.05657, 169.53705, 255.78623, 338.76161, 0.612986),
+    rot: { sync: true },
+    surface: { ls: 0.7, procedural: { base: [0.58, 0.56, 0.52], seed: 3.8 }, lumpy: 0.09 },
+    info: {
+      description: "Prometheus is the inner shepherd of Saturn's narrow F ring. Each orbit it dips toward the ring and its pull draws out a streamer of ice, leaving dark channels behind.",
+      wiki: "https://en.wikipedia.org/wiki/Prometheus_(moon)", diameter: "136 × 79 × 59 km", orbitalPeriod: "14.7 hours", discoveredBy: "Voyager 1 (1980)",
+      facts: ["Sculpts the F ring just outside it", "A long, potato-shaped pile of ice"],
+      note: NOTE_GENERATED,
+    },
+  },
+  {
+    id: "pandora", name: "Pandora", type: "moon", parent: "saturn", radius: 40.7, radii: [52, 32, 40.5], color: 0xc8c4bc,
+    orbit: moonOrbit(142351.9, 0.005887, 28.0888, 169.45287, 124.64024, 44.96319, 0.6285111),
+    rot: { sync: true },
+    surface: { ls: 0.7, procedural: { base: [0.6, 0.58, 0.55], seed: 9.1 }, lumpy: 0.08 },
+    info: {
+      description: "Pandora circles just outside Saturn's F ring, opposite Prometheus on the inside. Its surface is softened by a deep blanket of fine ice.",
+      wiki: "https://en.wikipedia.org/wiki/Pandora_(moon)", diameter: "104 × 81 × 64 km", orbitalPeriod: "15.1 hours", discoveredBy: "Voyager 1 (1980)",
+      facts: ["Orbits just outside the F ring", "Its craters are half-buried in icy dust"],
+      note: NOTE_GENERATED,
+    },
+  },
+
   // =========================================================================== URANUS
   {
     id: "uranus", name: "Uranus", type: "planet", parent: "sun", radius: 25362, radii: [25559, 24973, 25559], color: 0x9fd8e0,
@@ -426,6 +552,19 @@ export const BODIES = [
     },
   },
 
+  {
+    id: "puck", name: "Puck", type: "moon", parent: "uranus", radius: 81, color: 0x7d7d80,
+    orbit: moonOrbit(86052.5, 0.009306, 98.66405, 167.15919, 219.15551, 56.43736, 0.7618278),
+    rot: { sync: true },
+    surface: { ls: 0.6, procedural: { base: [0.3, 0.3, 0.31], seed: 4.1 }, lumpy: 0.03 },
+    info: {
+      description: "Puck is the largest of Uranus's small inner moons, a dark body circling between the rings and Miranda. Voyager 2 found it in time to turn a camera on it: the only one of the inner moons seen as more than a dot.",
+      wiki: "https://en.wikipedia.org/wiki/Puck_(moon)", diameter: "162 km", orbitalPeriod: "18.3 hours", discoveredBy: "Voyager 2 (1985)",
+      facts: ["Named after the sprite in A Midsummer Night's Dream", "As dark as coal"],
+      note: NOTE_GENERATED,
+    },
+  },
+
   // =========================================================================== NEPTUNE
   {
     id: "neptune", name: "Neptune", type: "planet", parent: "sun", radius: 24622, radii: [24764, 24341, 24764], color: 0x4a6fe3,
@@ -451,6 +590,31 @@ export const BODIES = [
       description: "Triton orbits Neptune backwards and is slowly spiraling inward. It has geysers of nitrogen gas.",
       wiki: "https://en.wikipedia.org/wiki/Triton_(moon)", diameter: "2,707 km", orbitalPeriod: "5.9 days (retrograde)",
       facts: ["Orbits backwards", "Has nitrogen geysers", "Will be destroyed in 3.6 billion years"],
+    },
+  },
+
+  {
+    id: "proteus", name: "Proteus", type: "moon", parent: "neptune", radius: 210, radii: [218, 201, 208], color: 0x6f6f72,
+    orbit: moonOrbit(117674.7, 0.000652, 29.0527, 48.71797, 0.55806, 322.06699, 1.1223147),
+    rot: { sync: true },
+    surface: { ls: 0.7, procedural: { base: [0.25, 0.25, 0.26], seed: 6.6 }, lumpy: 0.035 },
+    info: {
+      description: "Proteus is Neptune's second-largest moon, yet it is so dark and so close to the planet that nobody saw it until Voyager 2 arrived. It is about as big as a body can be without its own gravity pulling it round.",
+      wiki: "https://en.wikipedia.org/wiki/Proteus_(moon)", diameter: "424 × 390 × 396 km", orbitalPeriod: "26.9 hours", discoveredBy: "Voyager 2 (1989)",
+      facts: ["Larger than Nereid, which was found 40 years earlier", "Scarred by a crater nearly half its own width"],
+      note: NOTE_GENERATED,
+    },
+  },
+  {
+    id: "nereid", name: "Nereid", type: "moon", parent: "neptune", radius: 178.5, color: 0x9a9a9a,
+    orbit: moonOrbit(5514319.7, 0.746116, 5.03631, 319.5986, 296.51419, 148.82975, 360.13619),
+    rot: spin(11.52),
+    surface: { ls: 0.6, procedural: { base: [0.42, 0.42, 0.42], seed: 2.9 }, lumpy: 0.03 },
+    info: {
+      description: "Nereid has one of the most stretched orbits of any moon: it swings in to 1.4 million km from Neptune and out to nearly 10 million, taking almost a year. It may have been flung there when Neptune captured Triton.",
+      wiki: "https://en.wikipedia.org/wiki/Nereid_(moon)", diameter: "about 357 km", orbitalPeriod: "360 days", discoveredBy: "Gerard Kuiper (1949)",
+      facts: ["Seven times farther from Neptune at its farthest than at its nearest", "Voyager 2 saw it only from a distance, as a few pixels"],
+      note: NOTE_DISTANT,
     },
   },
 
@@ -496,6 +660,57 @@ export const BODIES = [
       facts: ["Half the size of Pluto", "Tidally locked to Pluto", "May have had subsurface ocean"],
     },
   },
+  // Pluto's four small moons circle the centre of mass of Pluto and Charon, which lies outside
+  // Pluto. Elements about that point (Horizons); periods from Showalter & Hamilton 2015.
+  {
+    id: "styx", name: "Styx", type: "moon", parent: "pluto", radius: 5.2, radii: [8, 4, 4.5], color: 0xc9c9c9,
+    orbit: moonOrbit(43131.6, 0.029384, 112.84872, 227.35664, 231.07713, 302.42815, 20.16155), aboutBarycenter: true,
+    rot: spin(77.8),
+    surface: { ls: 0.5, procedural: { base: [0.6, 0.6, 0.6], seed: 1.2 }, lumpy: 0.1 },
+    info: {
+      description: "Styx is the innermost and faintest of Pluto's four small moons, found during the search for hazards ahead of the New Horizons flyby.",
+      wiki: "https://en.wikipedia.org/wiki/Styx_(moon)", diameter: "16 × 8 × 9 km", orbitalPeriod: "20.2 days", discoveredBy: "Hubble Space Telescope (2012)",
+      facts: ["Orbits the Pluto–Charon pair, not Pluto alone", "Spins once every 3.2 days, far faster than it orbits"],
+      note: NOTE_GENERATED,
+    },
+  },
+  {
+    id: "nix", name: "Nix", type: "moon", parent: "pluto", radius: 19.5, radii: [24.9, 15.6, 16.6], color: 0xc9c9c9,
+    orbit: moonOrbit(49732.5, 0.02375, 112.87249, 227.37637, 258.92206, 21.517, 24.85463), aboutBarycenter: true,
+    rot: spin(43.9),
+    surface: { ls: 0.5, procedural: { base: [0.6, 0.6, 0.6], seed: 3.4 }, lumpy: 0.1 },
+    info: {
+      description: "Nix is a bright, icy, elongated moon of Pluto and Charon. New Horizons photographed a reddish patch around a large crater on it.",
+      wiki: "https://en.wikipedia.org/wiki/Nix_(moon)", diameter: "49.8 × 31.2 × 33.2 km", orbitalPeriod: "24.9 days", discoveredBy: "Hubble Space Telescope (2005)",
+      facts: ["Tumbles: its spin is not locked to its orbit", "Its orbit takes almost exactly four times as long as Charon's"],
+      note: NOTE_GENERATED,
+    },
+  },
+  {
+    id: "kerberos", name: "Kerberos", type: "moon", parent: "pluto", radius: 6, radii: [9.5, 4.5, 5], color: 0xc9c9c9,
+    orbit: moonOrbit(58291.3, 0.010743, 113.3096, 227.39286, 12.97136, 329.49853, 32.16756), aboutBarycenter: true,
+    rot: spin(127.4),
+    surface: { ls: 0.5, procedural: { base: [0.6, 0.6, 0.6], seed: 5.6 }, lumpy: 0.1 },
+    info: {
+      description: "Kerberos is a small double-lobed moon of Pluto and Charon, perhaps two bodies stuck together. It turned out brighter and smaller than had been predicted.",
+      wiki: "https://en.wikipedia.org/wiki/Kerberos_(moon)", diameter: "19 × 9 × 10 km", orbitalPeriod: "32.2 days", discoveredBy: "Hubble Space Telescope (2011)",
+      facts: ["Named for the three-headed dog of the underworld", "Its orbit takes five times as long as Charon's"],
+      note: NOTE_GENERATED,
+    },
+  },
+  {
+    id: "hydra", name: "Hydra", type: "moon", parent: "pluto", radius: 19.3, radii: [25.5, 15.5, 18], color: 0xc9c9c9,
+    orbit: moonOrbit(65248.6, 0.012717, 112.61212, 227.44452, 200.41563, 319.45208, 38.20177), aboutBarycenter: true,
+    rot: spin(10.31),
+    surface: { ls: 0.5, procedural: { base: [0.6, 0.6, 0.6], seed: 7.8 }, lumpy: 0.1 },
+    info: {
+      description: "Hydra is the outermost of Pluto's moons, a bright body of nearly pure water ice that spins once every 10 hours.",
+      wiki: "https://en.wikipedia.org/wiki/Hydra_(moon)", diameter: "51 × 31 × 36 km", orbitalPeriod: "38.2 days", discoveredBy: "Hubble Space Telescope (2005)",
+      facts: ["Turns 89 times in every orbit", "Its orbit takes six times as long as Charon's"],
+      note: NOTE_GENERATED,
+    },
+  },
+
   {
     id: "haumea", name: "Haumea", type: "dwarf", parent: "sun", radius: 780, radii: [1050, 537, 840], color: 0xeeeeee,
     orbit: kepler({ aAU: 43.06029024, e: 0.1944430149, i: 28.2084739, node: 121.7860561, argp: 240.6905473, M: 223.2104119, epoch: EPOCH, period: 103208.11734 }),
@@ -508,6 +723,32 @@ export const BODIES = [
       wiki: "https://en.wikipedia.org/wiki/Haumea",
       mass: "4.01 × 10²¹ kg", diameter: "1,632 km (longest axis)", dayLength: "3.9 hours", yearLength: "284 Earth years", numMoons: "2", discoveredBy: "Brown, Rabinowitz, Trujillo (2004)",
       facts: ["Fastest rotating dwarf planet", "Has two small moons", "Shaped like an ellipsoid", "Has a ring system"],
+    },
+  },
+  // Haumea's moons: orbits from the Wikipedia tables (after Ragozzine & Brown 2009 and later
+  // work), ecliptic J2000, at JD 2454615.0. Both lie within a degree or so of Haumea's equator.
+  {
+    id: "hiiaka", name: "Hiʻiaka", type: "moon", parent: "haumea", radius: 185, radii: [240, 143, 180], color: 0xe8eef2,
+    orbit: kepler({ a: 49371, e: 0.0542, i: 77.394, node: 13.11, argp: 98.34, M: 154.53, epoch: 2454615.0, period: 49.462 }),
+    rot: spin(9.68, 282.6, -13.0),
+    surface: { ls: 0.4, procedural: { base: [0.78, 0.8, 0.82], seed: 3.1 }, lumpy: 0.04 },
+    info: {
+      description: "Hiʻiaka is the larger, outer moon of Haumea: a ball of nearly pure water ice, probably a fragment of the ancient collision that set Haumea spinning.",
+      wiki: "https://en.wikipedia.org/wiki/Hi%CA%BBiaka_(moon)", diameter: "about 370 km", orbitalPeriod: "49.5 days", discoveredBy: "Mike Brown's team (2005)",
+      facts: ["Named for the Hawaiian goddess of hula", "Spins in under ten hours, more than a hundred times per orbit"],
+      note: NOTE_UNSEEN,
+    },
+  },
+  {
+    id: "namaka", name: "Namaka", type: "moon", parent: "haumea", radius: 75, color: 0xdfe5ea,
+    orbit: kepler({ a: 25506, e: 0.2179, i: 69.005, node: 23.725, argp: 118.35, M: 185.19, epoch: 2454615.0, period: 18.2783 }),
+    rot: { sync: true },   // unknown, probably tumbling
+    surface: { ls: 0.4, procedural: { base: [0.74, 0.76, 0.79], seed: 8.3 }, lumpy: 0.05 },
+    info: {
+      description: "Namaka is the smaller, inner moon of Haumea. Its orbit is tilted and stretched by the pull of its bigger sister Hiʻiaka.",
+      wiki: "https://en.wikipedia.org/wiki/Namaka_(moon)", diameter: "about 150 km", orbitalPeriod: "18.3 days", discoveredBy: "Mike Brown's team (2005)",
+      facts: ["Named for a Hawaiian water spirit", "Its orbit is tipped 13° to Hiʻiaka's"],
+      note: NOTE_UNSEEN,
     },
   },
   {
@@ -558,6 +799,85 @@ export const BODIES = [
       wiki: "https://en.wikipedia.org/wiki/Sedna_(dwarf_planet)",
       diameter: "~906 km", dayLength: "10.3 hours", yearLength: "~11,400 Earth years", discoveredBy: "Brown, Trujillo, Rabinowitz (2003)",
       facts: ["Among the reddest objects in the Solar System", "Reaches perihelion in 2076", "Farthest point is ~937 AU from the Sun", "Never comes closer than 76 AU"],
+    },
+  },
+
+  {
+    id: "orcus", name: "Orcus", type: "dwarf", parent: "sun", radius: 455, color: 0xb9bcc4,
+    orbit: kepler({ aAU: 39.376865379, e: 0.2205240628, i: 20.5568102, node: 268.4053519, argp: 73.5684861, M: 189.0972914, epoch: EPOCH, period: 90252.6865069 }),
+    barycenterOf: { moon: "vanth", massRatio: 6.25 },
+    rot: spin(10.5),   // uncertain: about 10 hours, unless it keeps one face to Vanth
+    surface: { ls: 0.4, procedural: { base: [0.55, 0.56, 0.6], seed: 6.8 } },
+    info: {
+      description: "Orcus is sometimes called the anti-Pluto: it circles the Sun in the same time as Pluto, in step with Neptune, but always on the opposite side of its orbit. With its large moon Vanth it is nearly a double world, like Pluto and Charon.",
+      wiki: "https://en.wikipedia.org/wiki/Orcus_(dwarf_planet)", diameter: "about 910 km", yearLength: "247 Earth years", numMoons: "1", discoveredBy: "Brown, Trujillo, Rabinowitz (2004)",
+      facts: ["Two of its orbits for every three of Neptune's", "Its surface shows fresh water ice", "The balance point of Orcus and Vanth lies outside Orcus"],
+      note: NOTE_UNSEEN,
+    },
+  },
+  {
+    id: "vanth", name: "Vanth", type: "moon", parent: "orcus", radius: 221, color: 0x8a7a70,
+    // size, shape and tilt of the orbit are measured (ecliptic J2000); where Vanth is on it today is not given
+    orbit: kepler({ a: 8999.8, e: 0.00091, i: 90.54, node: 53.49, argp: 274.51, M: 0, epoch: 2454000.0, period: 9.539154 }),
+    rot: { sync: true },
+    surface: { ls: 0.5, procedural: { base: [0.36, 0.3, 0.27], seed: 2.3 } },
+    info: {
+      description: "Vanth is the moon of Orcus, nearly half its width. The two keep the same faces toward each other, circling a point between them every 9.5 days.",
+      wiki: "https://en.wikipedia.org/wiki/Vanth_(moon)", diameter: "about 440 km", orbitalPeriod: "9.5 days", discoveredBy: "Brown & Suer (2005)",
+      facts: ["One of the largest moons, compared with its planet, known", "Redder than Orcus, so perhaps captured rather than born from it"],
+      note: NOTE_UNSEEN,
+    },
+  },
+  {
+    id: "quaoar", name: "Quaoar", type: "dwarf", parent: "sun", radius: 558, radii: [620.7, 511.5, 546.5], color: 0xb07a5a,
+    orbit: kepler({ aAU: 43.156176227, e: 0.0352001926, i: 7.9915758, node: 188.9191248, argp: 163.2090461, M: 292.8487575, epoch: EPOCH, period: 103553.0425469 }),
+    rot: spin(17.6792, 259.6, 53.1),
+    surface: { ls: 0.4, procedural: { base: [0.5, 0.33, 0.24], seed: 5.2 } },
+    // Two rings found in 2023, both far outside the distance where rings are expected to gather
+    // into moons. The outer one is lumpy: nearly transparent in places, dense in others.
+    rings: { inner: 2400, outer: 4250, opacity: 1, color: [0.8, 0.78, 0.76], bands: [[2520, 12, 0.1], [4057, 45, 0.5]] },
+    info: {
+      description: "Quaoar is a dwarf planet half the width of Pluto in the Kuiper belt, and it has rings that should not be there: both lie outside the limit within which rings are thought able to survive without clumping into moons, the outer one more than twice as far out.",
+      wiki: "https://en.wikipedia.org/wiki/Quaoar", diameter: "about 1,116 km", dayLength: "17.7 hours", yearLength: "284 Earth years", numMoons: "1", discoveredBy: "Trujillo & Brown (2002)",
+      facts: ["Its rings were found in 2023, by watching stars wink out behind them", "Named for a creator god of the Tongva people of Los Angeles", "Reddish, with patches of frozen methane"],
+      note: NOTE_UNSEEN,
+    },
+  },
+  {
+    id: "weywot", name: "Weywot", type: "moon", parent: "quaoar", radius: 73, color: 0x8d8a86,
+    orbit: kepler({ a: 13329, e: 0.01111, i: 13.62, node: 353.3, argp: 97, M: 79, epoch: 2454000.0, period: 12.42727 }),
+    rot: { sync: true },
+    surface: { ls: 0.6, procedural: { base: [0.3, 0.29, 0.28], seed: 9.9 }, lumpy: 0.04 },
+    info: {
+      description: "Weywot is the small moon of Quaoar, circling well outside its rings every 12.4 days. Its pull may help hold the outer ring together.",
+      wiki: "https://en.wikipedia.org/wiki/Weywot", diameter: "about 146 km", orbitalPeriod: "12.4 days", discoveredBy: "Mike Brown (2007)",
+      facts: ["Named for the sky god, son of Quaoar, in Tongva tradition", "The outer ring circles almost exactly six times for each orbit of Weywot"],
+      note: NOTE_UNSEEN,
+    },
+  },
+  {
+    id: "gonggong", name: "Gonggong", type: "dwarf", parent: "sun", radius: 615, color: 0xa5503a,
+    orbit: kepler({ aAU: 66.866665678, e: 0.504251, i: 30.8990672, node: 336.8383156, argp: 206.623284, M: 111.6645416, epoch: EPOCH, period: 199716.0317096 }),
+    rot: spin(22.4),
+    surface: { ls: 0.4, procedural: { base: [0.5, 0.24, 0.17], seed: 1.8 } },
+    info: {
+      description: "Gonggong is one of the largest and reddest bodies beyond Neptune, about half the width of Pluto, on a stretched orbit that carries it from 33 to 101 times the Earth–Sun distance over 550 years.",
+      wiki: "https://en.wikipedia.org/wiki/Gonggong_(dwarf_planet)", diameter: "about 1,230 km", dayLength: "22.4 hours", yearLength: "about 550 Earth years", numMoons: "1", discoveredBy: "Schwamb, Brown, Rabinowitz (2007)",
+      facts: ["Named for a Chinese water god, by public vote in 2019", "Its red colour comes from methane frost altered by sunlight"],
+      note: NOTE_UNSEEN,
+    },
+  },
+  {
+    id: "xiangliu", name: "Xiangliu", type: "moon", parent: "gonggong", radius: 40, color: 0x8f8a86,
+    // size, shape and tilt of the orbit are measured (ecliptic J2000); where the moon is on it today is not given
+    orbit: kepler({ a: 24021, e: 0.2908, i: 83.08, node: 31.99, argp: 0, M: 0, epoch: 2457000.0, period: 25.22073 }),
+    rot: { sync: true },
+    surface: { ls: 0.6, procedural: { base: [0.3, 0.29, 0.28], seed: 4.8 }, lumpy: 0.05 },
+    info: {
+      description: "Xiangliu is the moon of Gonggong, found in old Hubble pictures in 2016. Its orbit is surprisingly stretched for a moon so close to its planet.",
+      wiki: "https://en.wikipedia.org/wiki/Xiangliu_(moon)", diameter: "under 100 km", orbitalPeriod: "25.2 days", discoveredBy: "Kiss, Marton and colleagues (2016)",
+      facts: ["Named for the nine-headed serpent that attended Gonggong"],
+      note: NOTE_UNSEEN,
     },
   },
 
@@ -675,6 +995,99 @@ export const BODIES = [
     },
   },
 
+  {
+    id: "psyche", name: "Psyche", type: "asteroid", parent: "sun", radius: 111, radii: [139, 85.5, 119], color: 0x9a958c,
+    orbit: kepler({ aAU: 2.925720466, e: 0.1349324738, i: 3.0987491, node: 149.9753859, argp: 230.0326783, M: 79.7693951, epoch: EPOCH, period: 1827.8799602 }),
+    rot: spin(4.196),
+    surface: { ls: 0.7, procedural: { base: [0.4, 0.39, 0.37], seed: 4.3 }, lumpy: 0.05 },
+    info: {
+      description: "Psyche is the largest metal-rich asteroid, perhaps part of the exposed iron core of a small planet that was smashed apart early in the Solar System's history. A NASA spacecraft of the same name, launched in 2023, is due to reach it in 2029.",
+      wiki: "https://en.wikipedia.org/wiki/16_Psyche", diameter: "278 × 238 × 171 km", dayLength: "4.2 hours", yearLength: "5 Earth years", discoveredBy: "Annibale de Gasparis (1852)",
+      facts: ["The sixteenth asteroid ever found", "Dense enough to be a mix of rock and metal", "No spacecraft has yet seen it up close"],
+      note: "Surface: an artist's impression. Telescopes and radar show its shape but no detail; its size and orbit are measured.",
+    },
+  },
+  {
+    id: "ryugu", name: "Ryugu", type: "asteroid", parent: "sun", radius: 0.448, color: 0x4a4744,
+    orbit: kepler({ aAU: 1.190918933, e: 0.1910730046, i: 5.8664425, node: 251.2897124, argp: 211.6089938, M: 62.3406741, epoch: EPOCH, period: 474.7027265 }),
+    rot: spin(7.63262, 96.3956, -66.3937),
+    surface: { ls: 0.8, procedural: { base: [0.17, 0.16, 0.155], seed: 5.5 }, lumpy: 0.06, spinTop: true },
+    info: {
+      description: "Ryugu is a dark, diamond-shaped pile of rubble less than a kilometre across. Japan's Hayabusa2 spacecraft touched down on it twice in 2019 and brought five grams of it back to Earth.",
+      wiki: "https://en.wikipedia.org/wiki/162173_Ryugu", diameter: "about 900 m", dayLength: "7.6 hours", yearLength: "1.3 Earth years", discoveredBy: "LINEAR (1999)",
+      facts: ["Its samples contain amino acids and water-altered minerals", "Spins backwards, with its pole pointing almost straight down", "Named for the dragon's palace under the sea"],
+      note: NOTE_GENERATED,
+    },
+  },
+  {
+    id: "didymos", name: "Didymos", type: "asteroid", parent: "sun", radius: 0.3825, radii: [0.425, 0.31, 0.425], color: 0x8d8980,
+    orbit: kepler({ aAU: 1.642709609, e: 0.3831233243, i: 3.4138765, node: 72.9858236, argp: 319.5807001, M: 260.8612886, epoch: EPOCH, period: 769.0235208 }),
+    rot: spin(2.26, 78, -71),
+    surface: { ls: 0.8, procedural: { base: [0.4, 0.38, 0.35], seed: 2.7 }, lumpy: 0.05 },
+    info: {
+      description: "Didymos is a small near-Earth asteroid with a moon, Dimorphos. In 2022 NASA's DART spacecraft was flown into that moon on purpose, the first test of knocking an asteroid off course.",
+      wiki: "https://en.wikipedia.org/wiki/65803_Didymos", diameter: "about 765 m", dayLength: "2.26 hours", yearLength: "2.1 Earth years", numMoons: "1", discoveredBy: "Spacewatch (1996)",
+      facts: ["Spins so fast that loose rock at its equator is close to flying off", "Europe's Hera spacecraft was launched in 2024 to survey the result", "Its name is Greek for 'twin'"],
+      note: NOTE_GENERATED,
+    },
+  },
+  {
+    id: "dimorphos", name: "Dimorphos", type: "moon", parent: "didymos", radius: 0.075, radii: [0.096, 0.059, 0.074], color: 0x8f8b84,
+    // The orbit as it has been since DART struck: 33 minutes shorter than before. It lies in
+    // Didymos's equator, backwards relative to the planets; the moon's place on it today is not modelled.
+    orbit: kepler({ a: 1.152, e: 0.0274, i: 173.81, node: 38.89, argp: 0, M: 0, epoch: EPOCH, period: 0.4736458 }),
+    rot: { sync: true },
+    surface: { ls: 0.8, procedural: { base: [0.4, 0.38, 0.36], seed: 8.6 }, lumpy: 0.08 },
+    info: {
+      description: "Dimorphos is the 150-metre moon of Didymos, and the first body in space whose orbit humans have changed. On 26 September 2022 the DART spacecraft hit it at 6 km/s, shortening its 11.9-hour orbit by 33 minutes.",
+      wiki: "https://en.wikipedia.org/wiki/Dimorphos", diameter: "about 150 m", orbitalPeriod: "11.4 hours (11.9 before the impact)", discoveredBy: "Petr Pravec and colleagues (2003)",
+      facts: ["A loose pile of boulders", "The impact threw out a tail of debris 10,000 km long", "Reshaped by the collision"],
+      note: NOTE_GENERATED,
+    },
+  },
+  {
+    id: "chariklo", name: "Chariklo", type: "asteroid", parent: "sun", radius: 124.8, radii: [143.8, 99.1, 135.2], color: 0x6b5f58,
+    typeLabel: "Centaur",
+    orbit: kepler({ aAU: 15.734373321, e: 0.1708195854, i: 23.4319043, node: 300.476891, argp: 241.2066068, M: 130.0890828, epoch: EPOCH, period: 22796.7324482 }),
+    rot: spin(7.004, 151.03, 41.81),
+    surface: { ls: 0.7, procedural: { base: [0.2, 0.18, 0.165], seed: 7.1 }, lumpy: 0.03 },
+    rings: { inner: 376, outer: 410, opacity: 1, color: [0.78, 0.78, 0.8], bands: [[385.9, 7, 0.5], [399.8, 1.2, 0.2]] },
+    info: {
+      description: "Chariklo is the largest centaur, a body circling between Saturn and Uranus, and in 2013 it became the first small world found to have rings: two narrow, dense bands, discovered as they blinked a star off and on from seven observatories in South America.",
+      wiki: "https://en.wikipedia.org/wiki/10199_Chariklo", diameter: "about 250 km", dayLength: "7 hours", yearLength: "62 Earth years", discoveredBy: "Spacewatch (1997)",
+      facts: ["The first rings found around anything but a giant planet", "The rings are 7 km and about 1 km wide, with a gap between", "Their sharp edges suggest small shepherd moons not yet seen"],
+      note: NOTE_UNSEEN,
+    },
+  },
+  {
+    id: "chiron", name: "Chiron", type: "asteroid", parent: "sun", radius: 98, radii: [126, 68, 109], color: 0x8a8a90,
+    typeLabel: "Centaur",
+    orbit: kepler({ aAU: 13.684267609, e: 0.3797656311, i: 6.9305745, node: 209.2961259, argp: 339.2878327, M: 216.7198966, epoch: EPOCH, period: 18489.7383223 }),
+    rot: spin(5.918, 160.2, 27.8),
+    surface: { ls: 0.7, procedural: { base: [0.3, 0.3, 0.32], seed: 3.6 }, lumpy: 0.03 },
+    rings: { inner: 255, outer: 800, opacity: 1, color: [0.76, 0.76, 0.8], bands: [[273, 5, 0.12], [325, 6, 0.3], [438, 22, 0.16], [600, 150, 0.02]] },
+    info: {
+      description: "Chiron was the first centaur found: half asteroid, half comet, wandering between Saturn and Uranus and now and then growing a coma. Starlight passing it shows rings of material that have changed from one observation to the next, perhaps a ring system caught in the act of forming.",
+      wiki: "https://en.wikipedia.org/wiki/2060_Chiron", diameter: "about 196 km", dayLength: "5.9 hours", yearLength: "50.6 Earth years", discoveredBy: "Charles Kowal (1977)",
+      facts: ["Also catalogued as comet 95P/Chiron", "Three narrow rings and a wide disc of dust have been reported", "Its orbit is unstable: in a few million years the giant planets will fling it elsewhere"],
+      note: NOTE_UNSEEN,
+    },
+  },
+  {
+    id: "arrokoth", name: "Arrokoth", type: "asteroid", parent: "sun", radius: 9.9, radii: [17.27, 11.77, 17.01], color: 0x8a4a35, viewRadii: 6,
+    typeLabel: "Kuiper belt object",
+    orbit: kepler({ aAU: 44.05257836, e: 0.0355571765, i: 2.4506139, node: 159.0377268, argp: 188.8507463, M: 310.983931, epoch: EPOCH, period: 106796.1078945 }),
+    rot: spin(15.938, 319.37, -25.588),
+    // two lobes, 20 and 15 km across, that came together gently and stuck
+    surface: { ls: 0.8, procedural: { base: [0.42, 0.22, 0.15], seed: 3.3 }, bilobed: [0.583, 0.4354], lumpy: 0.02 },
+    info: {
+      description: "Arrokoth is the most distant and most primitive body ever visited. New Horizons flew past it on New Year's Day 2019 and found two reddish lobes that drifted together at walking pace and stuck, unchanged since the planets were forming.",
+      wiki: "https://en.wikipedia.org/wiki/486958_Arrokoth", diameter: "35 × 20 × 14 km", dayLength: "15.9 hours", yearLength: "about 295 Earth years", discoveredBy: "New Horizons search team, with Hubble (2014)",
+      facts: ["6.5 billion km from the Sun when visited", "Its name means 'sky' in the Powhatan language", "Its gentle joining showed how the building blocks of planets were made"],
+      note: NOTE_GENERATED,
+    },
+  },
+
   // =========================================================================== COMETS
   {
     id: "halley", name: "Halley's Comet", type: "comet", parent: "sun", radius: 5.5, radii: [7.45, 4.0, 4.1], color: 0xaaddff,
@@ -751,6 +1164,48 @@ export const BODIES = [
       description: "Comet Wild 2 was visited by NASA's Stardust mission, which returned samples to Earth.",
       wiki: "https://en.wikipedia.org/wiki/81P/Wild", orbitalPeriod: "6.4 years", lastPerihelion: "2022", nextPerihelion: "2029", nucleus: "5.5 × 4.0 km", discoveredBy: "Paul Wild (1978)",
       facts: ["Stardust collected samples", "Samples returned 2006", "Amino acids found", "Jupiter encounter changed orbit"],
+    },
+  },
+
+  // =========================================================================== INTERSTELLAR VISITORS
+  // Bodies from other stars, passing through once on open (hyperbolic) paths and never returning.
+  {
+    id: "oumuamua", name: "ʻOumuamua", type: "asteroid", parent: "sun", radius: 0.06, radii: [0.2, 0.02, 0.022], color: 0x9a6650, viewRadii: 14,
+    typeLabel: "Interstellar object", group: "interstellar", aliases: ["Oumuamua", "1I/2017 U1"],
+    orbit: kepler({ qAU: 0.2559115813, e: 1.2011337961, i: 122.7417063, node: 24.5969096, argp: 241.810536, tp: 2458006.0073214 }),
+    rot: spin(7.937, 40, 30),   // it tumbles; the axis is not known
+    surface: { ls: 0.8, procedural: { base: [0.36, 0.21, 0.16], seed: 1.7 }, lumpy: 0.06 },
+    info: {
+      description: "ʻOumuamua was the first object ever seen passing through the Solar System from another star. Spotted in October 2017, already on its way out, it was small, reddish and tumbling, and it sped up slightly as it left without showing any tail. It came from the direction of the constellation Lyra and will never return.",
+      wiki: "https://en.wikipedia.org/wiki/%CA%BBOumuamua", diameter: "roughly 100–400 m long", discoveredBy: "Robert Weryk, Pan-STARRS (2017)", lastPerihelion: "9 September 2017",
+      facts: ["Arrived at 26 km/s, faster than anything bound to the Sun", "Its name is Hawaiian for 'a messenger from afar arriving first'", "Its brightness varied tenfold: it is either very long or very flat"],
+      note: "Appearance: an artist's impression. It was never seen as more than a point of light. Its shape is inferred from how its brightness changed as it tumbled, which fits either a long cigar (shown) or a flat disc. Its path is measured.",
+    },
+  },
+  {
+    id: "borisov", name: "2I/Borisov", type: "comet", parent: "sun", radius: 0.4, color: 0xa8d8ff,
+    typeLabel: "Interstellar comet", group: "interstellar", aliases: ["Borisov", "C/2019 Q4"],
+    orbit: kepler({ qAU: 2.0065208785, e: 3.3564757827, i: 44.0526425, node: 308.1477292, argp: 209.1236864, tp: 2458826.0528459 }),
+    rot: spin(10.2), comet: { activity: 0.55 },
+    surface: { ls: 0.8, procedural: { base: [0.1, 0.095, 0.09], seed: 5.8 }, lumpy: 0.15 },
+    info: {
+      description: "Borisov was the second interstellar visitor and the first that was plainly a comet, with a coma and tail like those of our own. It was found by Gennadiy Borisov, an amateur astronomer in Crimea, with a telescope he built himself.",
+      wiki: "https://en.wikipedia.org/wiki/2I/Borisov", nucleus: "under 1 km", discoveredBy: "Gennadiy Borisov (2019)", lastPerihelion: "8 December 2019",
+      facts: ["Its path barely bends as it passes the Sun: it is moving far too fast to be captured", "Unusually rich in carbon monoxide: it formed somewhere very cold", "Its nucleus began to break up as it left"],
+      note: NOTE_UNSEEN,
+    },
+  },
+  {
+    id: "atlas3i", name: "3I/ATLAS", type: "comet", parent: "sun", radius: 1.0, color: 0xb8e6d8,
+    typeLabel: "Interstellar comet", group: "interstellar", aliases: ["ATLAS", "C/2025 N1"],
+    orbit: kepler({ qAU: 1.3519986194, e: 6.1234673945, i: 175.2403122, node: 323.0251782, argp: 128.7969426, tp: 2460977.9417959 }),
+    rot: spin(16.2), comet: { activity: 1.1 },
+    surface: { ls: 0.8, procedural: { base: [0.1, 0.095, 0.09], seed: 9.3 }, lumpy: 0.12 },
+    info: {
+      description: "3I/ATLAS is the third interstellar visitor, found in July 2025 by the ATLAS survey telescope in Chile. It is the fastest of the three, crossing the Solar System at 58 km/s on a path almost in the plane of the planets but running the opposite way. It rounded the Sun in October 2025 and is now leaving for good.",
+      wiki: "https://en.wikipedia.org/wiki/3I/ATLAS", nucleus: "under 6 km", discoveredBy: "ATLAS, Chile (2025)", lastPerihelion: "29 October 2025",
+      facts: ["May be older than the Solar System", "Rich in carbon dioxide", "Passed inside the orbit of Mars"],
+      note: NOTE_UNSEEN,
     },
   },
 ];

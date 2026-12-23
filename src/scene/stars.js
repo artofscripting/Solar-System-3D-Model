@@ -101,7 +101,7 @@ export class Stars {
       const lum = s.lum ?? Math.pow(10, (4.83 - mag[i]) / 2.5);
       const kelvin = bvToKelvin(bv);
       const star = {
-        id: "star:" + s.n, name: s.n, type: "starobj", isCosmic: true,
+        id: "star:" + s.n, name: s.n, type: "starobj", isCosmic: true, index: i,
         ly: new Float64Array([pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]),
         absMag: mag[i], appMag: s.mag, bv, kelvin, lum,
         // Stefan-Boltzmann: R/Rsun = sqrt(L) * (Tsun/T)^2

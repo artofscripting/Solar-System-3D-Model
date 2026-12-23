@@ -1,13 +1,16 @@
-// The solar system: every body's position, orientation and appearance.
+// A star system: every body's position, orientation and appearance. The Solar System is one
+// instance of it; Alpha Centauri, TRAPPIST-1 and the rest (src/scene/starsystems.js) are others.
 //
-// Simulation state is double precision and heliocentric (km). Each frame `place()` turns that
-// into camera-relative transforms, picks a level of detail per body (marker dot, textured
-// sphere, streaming tile globe), and feeds the shaders the geometry they need for lighting,
-// eclipses, ring shadows and atmospheres.
+// Simulation state is double precision (km), measured from the system's own origin: the Sun
+// for ours, the centre of mass for the others. Each frame `place()` turns that into
+// camera-relative transforms, picks a level of detail per body (marker dot, textured sphere,
+// streaming tile globe), and feeds the shaders the geometry they need for lighting (from one
+// star or two), eclipses, ring shadows and atmospheres.
 
 import * as THREE from "three";
 import { BODIES } from "../data/bodies.js";
 import { Orbit, moonPosition, poleQuaternion, quatFromAxes, spinAngle } from "../core/astro.js";
+import { blackbodyLogLum, blackbodyRgb } from "../core/blackbody.js";
 import { AU, DEG, J2000, LY, R_SUN, TAU, clamp, logstep, smoothstep } from "../core/units.js";
 import * as GL from "./shaders.js";
 import { TileGlobe } from "./tileglobe.js";
@@ -123,6 +126,39 @@ function lumpyGeometry(amp, seed, spinTop) {
   return geo;
 }
 
+/**
+ * Two round lobes joined at a neck: a contact binary, like Arrokoth. The shape is two units long
+ * along x; `r1` and `r2` are the lobes' radii in those units, each lobe reaching one end. (The
+ * surface is measured from the middle, which lies inside the larger lobe, so the neck comes out
+ * slightly filled in.)
+ */
+function bilobedGeometry(r1, r2, amp, seed) {
+  const W = 128, H = 64;
+  const geo = new THREE.SphereGeometry(1, W, H);
+  const pos = geo.attributes.position;
+  const c1 = -1 + r1, c2 = 1 - r2;
+  const reach = (dx, c, r) => {          // where a ray from the middle leaves the sphere centred at (c, 0, 0)
+    const b = dx * c, disc = b * b - (c * c - r * r);
+    return disc > 0 ? b + Math.sqrt(disc) : 0;
+  };
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const l = Math.hypot(x, y, z); x /= l; y /= l; z /= l;
+    let r = Math.max(reach(x, c1, r1), reach(x, c2, r2), 0.05);
+    r *= 1 + amp * 2.2 * (fbm(x * 2.4 + seed, y * 2.4 + seed * 2, z * 2.4 - seed, 4) - 0.47);
+    pos.setXYZ(i, x * r, y * r, z * r);
+  }
+  geo.computeVertexNormals();
+  const nrm = geo.attributes.normal, cols = W + 1;
+  for (let row = 0; row <= H; row++) {
+    const a = row * cols, b = a + W;
+    const nx = nrm.getX(a) + nrm.getX(b), ny = nrm.getY(a) + nrm.getY(b), nz = nrm.getZ(a) + nrm.getZ(b);
+    const l = Math.hypot(nx, ny, nz) || 1;
+    nrm.setXYZ(a, nx / l, ny / l, nz / l); nrm.setXYZ(b, nx / l, ny / l, nz / l);
+  }
+  return geo;
+}
+
 /** RGBA strip for narrow rings (Uranus, Neptune, Haumea): [radius km, width km, opacity]. */
 function bandTexture(inner, outer, bands) {
   const w = 2048, c = document.createElement("canvas");
@@ -145,6 +181,31 @@ function bandTexture(inner, outer, bands) {
 }
 
 const hexVec = (hex, scale = 1) => new THREE.Vector3(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255).multiplyScalar(scale);
+
+// ----------------------------------------------------------------------------- starlight
+export const SUN_KELVIN = 5772;
+const BB_SUN = blackbodyRgb(SUN_KELVIN), BB_SUN_LOGLUM = blackbodyLogLum(SUN_KELVIN);
+/**
+ * A star's colour relative to the Sun's, at equal brightness. Everything here is drawn as a
+ * camera balanced for sunlight would record it, so the Sun is exactly white, a red dwarf's
+ * light is orange and Sirius is faintly blue.
+ */
+export function starTint(kelvin) {
+  if (!kelvin || kelvin === SUN_KELVIN) return [1, 1, 1];
+  const c = blackbodyRgb(kelvin);
+  return [c[0] / BB_SUN[0], c[1] / BB_SUN[1], c[2] / BB_SUN[2]];
+}
+/** How bright a star's surface is drawn. A real red dwarf's is a hundred times dimmer than the
+ *  Sun's and a white dwarf's thirty times brighter; that range is squeezed to a factor of nine,
+ *  enough to leave a red dwarf's disc its colour while a hot star still dazzles. */
+const surfaceGain = (kelvin) => 5.5 * clamp(Math.exp(0.3 * (blackbodyLogLum(kelvin) - BB_SUN_LOGLUM)), 0.18, 1.6);
+// A star's disc, corona and glare are drawn so bright that colour washes out to white, so (as
+// the star catalogue does for its points) the tint is pushed a little further from white.
+const GLOW_SATURATION = 1.45;
+// As daylight, a star's colour is shown only part of the way from white: an eye on a world of
+// a red dwarf adapts to its sun, as a camera's white balance would, and does not see the whole
+// landscape in orange.
+const DAYLIGHT_TINT = 0.45;
 
 // ============================================================================= Body
 export class Body {
@@ -169,8 +230,29 @@ export class Body {
     this.rel = new Float64Array(3);       // relative to parent, km
     this.camRel = new THREE.Vector3();    // relative to the camera, km
     this.quat = new THREE.Quaternion();   // body frame -> world
+    // the star that lights this body most, and (in a system with several) the runner-up
     this.sunDir = new THREE.Vector3(1, 0, 0);
     this.sunDist = AU;
+    this.sunRadius = R_SUN;
+    this.sunGain = 1;
+    this.sunColor = new THREE.Vector3(1, 1, 1);
+    this.sun2Dir = new THREE.Vector3(1, 0, 0);
+    this.sun2Dist = AU;
+    this.sun2Radius = R_SUN;
+    this.sun2Color = new THREE.Vector3(0, 0, 0);
+    this.lightStar = null;
+    if (def.type === "star") {
+      const st = def.star ?? {};
+      this.kelvin = st.kelvin ?? SUN_KELVIN;
+      this.lum = st.lum ?? 1;                // all wavelengths, in Suns: what warms its planets
+      // in visible light, in Suns: how bright it looks from a distance
+      this.lumVis = st.lumVis ?? (st.absMag !== undefined ? Math.pow(10, (4.83 - st.absMag) / 2.5) : this.lum);
+      this.tint = new THREE.Vector3(...starTint(this.kelvin));
+      const mean = (this.tint.x + this.tint.y + this.tint.z) / 3;
+      this.glow = this.tint.clone().addScalar(-mean).multiplyScalar(GLOW_SATURATION).addScalar(mean).max(_v.set(0, 0, 0));
+      this.daylight = new THREE.Vector3(1, 1, 1).lerp(this.tint, DAYLIGHT_TINT);
+      this.visibleFraction = 1;
+    }
     this.dist = 1;
     this.pxR = 0;
     this.screen = { x: 0, y: 0, inFront: false };
@@ -257,6 +339,9 @@ export class Body {
       uMap: { value: A.solidHex(def.color) },
       uUvOffset: { value: 0 },
       uProcBase: { value: new THREE.Vector3(...(surf.procedural?.base ?? [0.5, 0.5, 0.5])) },
+      uProcAlt: { value: new THREE.Vector3(...(surf.procedural?.alt ?? surf.procedural?.base ?? [0.5, 0.5, 0.5])) },
+      uProc: { value: new THREE.Vector4(...(surf.procedural?.params ?? [0, 0, 0, 0])) },
+      uEmit: { value: new THREE.Vector3(...(surf.procedural?.emit ?? [0, 0, 0])) },
       uSeed: { value: surf.procedural?.seed ?? 1 },
       uBodyRot: { value: new THREE.Matrix3() },
       uOblate: { value: this.oblate },
@@ -264,6 +349,7 @@ export class Body {
       uSunDist: { value: AU },
       uSunRadius: { value: R_SUN },
       uSunGain: { value: 1 },
+      uSunColor: { value: this.sunColor },
       uCenter: { value: this.camRel },
       uRadius: { value: this.refRadius },
       uLS: { value: surf.ls ?? 0.3 },
@@ -274,9 +360,15 @@ export class Body {
       uOcc: { value: occluders.map(() => new THREE.Vector4()) },
       uUmbraTint: { value: new THREE.Vector3() },
     };
-    const defines = this.defines = { NUM_OCCLUDERS: occluders.length };
+    // PROC_STYLE picks the generated surface (0 cratered rock, 1 gas giant, 2 ice, 3 a locked
+    // world thawed on its day side, 4 two-tone rock); always defined so the shader's tests of it compile
+    const defines = this.defines = { NUM_OCCLUDERS: occluders.length, PROC_STYLE: surf.procedural?.style ?? 0 };
     if (surf.procedural) defines.USE_PROCEDURAL = true;
-    if (surf.lumpy) defines.USE_MESH_NORMAL = true;
+    if (sys.stars.length > 1) {
+      defines.USE_SUN2 = true;
+      Object.assign(u, { uSun2Dir: { value: this.sun2Dir }, uSun2Dist: { value: AU }, uSun2Radius: { value: R_SUN }, uSun2Color: { value: this.sun2Color } });
+    }
+    if (surf.lumpy || surf.bilobed) defines.USE_MESH_NORMAL = true;
     // The Moon in Earth's shadow is lit only by sunsets refracted through the atmosphere.
     if (this.parent?.def.atmosphere && this.parent.id === "earth") u.uUmbraTint.value.set(0.085, 0.018, 0.006);
 
@@ -320,7 +412,8 @@ export class Body {
     }
 
     // ---- surface
-    const geo = surf.lumpy ? lumpyGeometry(surf.lumpy, surf.procedural?.seed ?? 1, surf.spinTop) : sphereHi();
+    const geo = surf.bilobed ? bilobedGeometry(surf.bilobed[0], surf.bilobed[1], surf.lumpy ?? 0, surf.procedural?.seed ?? 1)
+      : surf.lumpy ? lumpyGeometry(surf.lumpy, surf.procedural?.seed ?? 1, surf.spinTop) : sphereHi();
     this.material = new THREE.ShaderMaterial({ uniforms: u, defines, vertexShader: GL.PLANET_VERT, fragmentShader: GL.PLANET_FRAG });
     this.mesh = new THREE.Mesh(geo, this.material);
     const rr = def.radii ?? [def.radius, def.radius, def.radius];
@@ -356,7 +449,7 @@ export class Body {
     if (at) {
       const top = this.refRadius + at.top;
       this.atmoUniforms = {
-        uCenter: u.uCenter, uRadius: u.uRadius, uTopR: u.uTopR, uSunDir: u.uSunDir, uSunGain: u.uSunGain,
+        uCenter: u.uCenter, uRadius: u.uRadius, uTopR: u.uTopR, uSunDir: u.uSunDir, uSunGain: u.uSunGain, uSunColor: u.uSunColor,
         uBetaR: u.uBetaR, uBetaM: u.uBetaM, uBetaMExt: u.uBetaMExt, uHR: u.uHR, uHM: u.uHM, uG: u.uG,
         uToLocal: { value: new THREE.Matrix3() }, uFlatten: { value: 1 / this.oblate.y },
         uMultiScatter: { value: at.multi ?? 1.45 }, uDither: { value: 0 },
@@ -396,9 +489,9 @@ export class Body {
   }
 
   _pickOccluders() {
-    if (this.type === "star") return [];
+    if (this.type === "star" || this.type === "barycenter") return [];
     const list = [];
-    if (this.parent && this.parent.type !== "star") list.push(this.parent);
+    if (this.parent && this.parent.type !== "star" && this.parent.type !== "barycenter") list.push(this.parent);
     const moons = this.children.filter((c) => c.type === "moon").sort((a, b) => b.radius - a.radius);
     for (const m of moons) if (list.length < 4) list.push(m);
     if (this.def.rot?.sync && this.def.rot.sync !== true) {
@@ -479,24 +572,40 @@ export class Body {
     this.group.add(this.globe.group);
   }
 
-  // --------------------------------------------------------------------------- the Sun
+  // --------------------------------------------------------------------------- stars
+  /**
+   * The Sun, or any other star: a simmering photosphere, a corona and the glare of something too
+   * bright to look at. `def.star` gives what differs from the Sun: kelvin (colour), gran (the
+   * size of its convection cells and how strongly they show; none on a white dwarf), spots (how
+   * spotted a cool, active star is drawn), corona.
+   */
   _buildSun() {
-    const A = this.sys.assets;
+    const A = this.sys.assets, st = this.def.star ?? {};
+    const map = this.def.tex?.map;
+    const gran = st.gran ?? [14, 55, 1];
+    // (`gain` tones a star down further: a red supergiant drawn at full strength washes out to yellow)
+    this.surfaceGain = surfaceGain(this.kelvin) * (st.gain ?? 1);
+    // (a dimmer disc gets a dimmer corona to match; for the Sun the factor is one)
+    this.coronaGain = (st.corona ?? 0.9) * Math.sqrt(Math.min(1, this.surfaceGain / 5.5));
     this.uniforms = {
       uMap: { value: A.solid(255, 190, 110) },
       uBodyRot: { value: new THREE.Matrix3() },
       uTime: { value: 0 },
-      uIntensity: { value: 5.5 },
+      uIntensity: { value: this.surfaceGain },
+      uTint: { value: this.glow },
+      // only the Sun has a map of real spots to blend in
+      uGran: { value: new THREE.Vector4(gran[0], gran[1], gran[2], map ? 0.45 : 0) },
+      uSpots: { value: st.spots ?? 0 },
     };
     this.mesh = new THREE.Mesh(sphereHi(), new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: GL.SUN_VERT, fragmentShader: GL.SUN_FRAG }));
     this.mesh.scale.setScalar(this.radius);
     this.mesh.frustumCulled = false;
     this.group.add(this.mesh);
-    A.load(this.def.tex.map).then((t) => t && (this.uniforms.uMap.value = t));
+    if (map) A.load(map).then((t) => t && (this.uniforms.uMap.value = t));
 
     const quad = new THREE.PlaneGeometry(2, 2);
     const coronaR = 7;
-    this.coronaUniforms = { uCenter: { value: this.camRel }, uSize: { value: this.radius * coronaR }, uTime: this.uniforms.uTime, uSizeRadii: { value: coronaR }, uIntensity: { value: 0.9 } };
+    this.coronaUniforms = { uCenter: { value: this.camRel }, uSize: { value: this.radius * coronaR }, uTime: this.uniforms.uTime, uSizeRadii: { value: coronaR }, uIntensity: { value: this.coronaGain }, uTint: { value: this.glow } };
     this.corona = new THREE.Mesh(quad, new THREE.ShaderMaterial({
       uniforms: this.coronaUniforms, vertexShader: GL.BILLBOARD_VERT, fragmentShader: GL.CORONA_FRAG,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -579,7 +688,7 @@ export class Body {
   // --------------------------------------------------------------------------- per frame
   /** Camera-relative placement and screen-space metrics. */
   place(view) {
-    const p = this.pos, c = view.camPos;
+    const p = this.pos, c = this.sys.cam;
     this.camRel.set(p[0] - c[0], p[1] - c[1], p[2] - c[2]);
     this.dist = this.camRel.length();
     this.pxR = (this.radius / Math.max(this.dist, 1e-9)) * view.pixelScale;
@@ -613,6 +722,8 @@ export class Body {
     u.uBodyRot.value.setFromMatrix4(_m4.makeRotationFromQuaternion(this.quat));
     u.uSunDist.value = this.sunDist;
     u.uSunGain.value = this.sunGain;
+    u.uSunRadius.value = this.sunRadius;
+    if (u.uSun2Dist) { u.uSun2Dist.value = this.sun2Dist; u.uSun2Radius.value = this.sun2Radius; }
     const days = jd - J2000;
     u.uTime.value = days;
     if (def.tex) u.uUvOffset.value = fract(-(def.tex.lonCenter ?? 0) / 360 - ((def.tex.drift ?? 0) * days) / 360);
@@ -715,7 +826,9 @@ export class Body {
 
     // Glare keeps a roughly constant size on screen (it is an effect of the optics, not the
     // Sun) and dims with distance until, light-years out, the Sun is one star among many.
-    const dAU = this.dist / AU;
+    // For another star the distance that counts is the one at which the Sun would look as
+    // bright: a red dwarf has to be much nearer to dazzle.
+    const dAU = this.dist / AU / Math.sqrt(this.lumVis);
     const near = smoothstep(0.012, 0.0025, sa);           // fades as the disc itself fills the view
     const far = Math.min(1.25, Math.pow(1 / Math.max(dAU, 0.3), 0.32)) * (1 - logstep(0.05 * LY / AU, 2.5 * LY / AU, dAU));
     const k = visible * far * sys.localFade * (sys.settings.glare ? 1 : 0);
@@ -723,32 +836,66 @@ export class Body {
     const ang = (0.2 + 0.08 * near) * Math.min(1, 0.55 + 0.45 * far);   // angular half-size, radians
     this.glareUniforms.uSize.value = this.dist * Math.tan(ang);
     this.glareUniforms.uIntensity.value = 1.5 * k * near;
-    this.glareUniforms.uColor.value.set(1.0, 0.95, 0.86).multiply(tint);
-    this.coronaUniforms.uIntensity.value = 0.9 * sys.localFade;
-    u.uIntensity.value = 5.5;
+    this.glareUniforms.uColor.value.set(1.0, 0.95, 0.86).multiply(this.glow).multiply(tint);
+    this.coronaUniforms.uIntensity.value = this.coronaGain * sys.localFade;
+    u.uIntensity.value = this.surfaceGain;
+  }
+
+  /** Everything this body draws, switched off (its system has dropped out of view). */
+  hide() {
+    this.group.visible = false;
+    this.pxR = 0;
+    this.markerAlpha = this.labelAlpha = 0;
+    this.screen.inFront = false;
+    if (this.globe) this.globe.setVisible(false);
+    for (const o of [this.corona, this.glare, this.ionTail, this.dustTail, this.coma]) if (o) o.visible = false;
   }
 }
 const _tmpF64 = new Float64Array(3);
 
 // ============================================================================= SolarSystem
 export class SolarSystem {
-  constructor({ scene, assets, settings, shared }) {
+  /**
+   * @param {object} o { scene, assets, settings, shared } as before, and for a system other than
+   *   ours: defs (its bodies, in the format of src/data/bodies.js), origin (its centre of mass in
+   *   the world frame, km), id, name, extent (how far its outermost member strays, km).
+   */
+  constructor({ scene, assets, settings, shared, defs = BODIES, origin = null, id = "sol", name = "Solar System", extent = 0 }) {
     this.scene = scene;
     this.assets = assets;
     this.settings = settings;
     this.shared = shared;             // uniforms shared across materials: pixel ratio, point scale
+    this.id = id;
+    this.name = name;
+    this.home = !origin;              // ours: the world frame is centred on its star
+    this.origin = Float64Array.from(origin ?? [0, 0, 0]);
+    this.cam = new Float64Array(3);   // the camera, measured from the origin, km
     this.frame = 0;
     this.wallTime = 0;
     this.localFade = 1;
-    this.bodies = BODIES.map((d) => new Body(d, this));
+    this.active = true;
+    this.dSun = 0;
+    // Distances (from the origin, km) over which the system's bodies, then its dots and names,
+    // dissolve as the camera leaves. Ours keeps the ranges it always had; a system with a
+    // far-flung member (Proxima, a fifth of a light-year from Alpha Centauri) needs wider ones.
+    this.fadeRange = [Math.max(0.4 * LY, 1.6 * extent), Math.max(6 * LY, 12 * extent)];
+    this.markerRange = [Math.max(0.03 * LY, 2 * extent), Math.max(0.6 * LY, 12 * extent)];
+    if (!this.home) this.fadeRange = [Math.max(0.25 * LY, 1.6 * extent), Math.max(3 * LY, 12 * extent)];
+    this.bodies = defs.map((d) => new Body(d, this));
     this.byId = Object.fromEntries(this.bodies.map((b) => [b.id, b]));
     for (const b of this.bodies) {
       b.parent = b.def.parent ? this.byId[b.def.parent] : null;
       if (b.parent) b.parent.children.push(b);
       scene.add(b.group);
     }
-    this.sun = this.byId.sun;
-    this.orbitLines = this.bodies.filter((b) => b.orbit).map((b) => new OrbitLine(b, this));
+    this.stars = this.bodies.filter((b) => b.type === "star");
+    this.sun = this.stars[0];
+    // a centre of mass that two stars circle is a place, not a thing: it is never drawn or listed
+    this.shown = this.bodies.filter((b) => b.type !== "barycenter" && b.type !== "scale");
+    // rulers: the orbit of one of our own planets drawn round another star, to show its size.
+    // Only the circle and its name appear; there is nothing there to visit.
+    this.rulers = this.bodies.filter((b) => b.type === "scale");
+    this.orbitLines = [...this.shown, ...this.rulers].filter((b) => b.orbit).map((b) => new OrbitLine(b, this));
     this._buildMarkers();
   }
 
@@ -758,7 +905,7 @@ export class SolarSystem {
     const color = new Float32Array(n * 3), size = new Float32Array(n);
     const sizes = { star: 7, planet: 5.5, dwarf: 4.6, moon: 3.8, asteroid: 3.4, comet: 3.6 };
     this.bodies.forEach((b, i) => {
-      const c = hexVec(b.color);
+      const c = hexVec(b.color ?? 0);
       // lift dark colours so every dot reads against black
       const m = Math.max(c.x, c.y, c.z, 1e-3), k = Math.max(1, 0.85 / m);
       color.set([c.x * k, c.y * k, c.z * k], i * 3);
@@ -781,14 +928,17 @@ export class SolarSystem {
   /** Advance every body to Julian date `jd`. */
   update(jd) {
     this.jd = jd;
-    const sunPos = this.sun.pos;
     for (const b of this.bodies) {
       if (!b.orbit) continue; // the Sun
       const rel = b.orbit.update(jd);
       b.rel[0] = rel[0]; b.rel[1] = rel[1]; b.rel[2] = rel[2];
     }
     for (const b of this.bodies) {
-      if (!b.parent) continue;
+      if (!b.parent) {
+        // no parent but an orbit: a star (or a planet of two stars) circling the centre of mass
+        if (b.orbit) { b.pos[0] = b.rel[0]; b.pos[1] = b.rel[1]; b.pos[2] = b.rel[2]; }
+        continue;
+      }
       const pp = b.parent.pos;
       b.pos[0] = pp[0] + b.rel[0]; b.pos[1] = pp[1] + b.rel[1]; b.pos[2] = pp[2] + b.rel[2];
       // Planet + big moon orbit their common centre: the planet's "orbit" is the barycentre's.
@@ -797,27 +947,118 @@ export class SolarSystem {
         const m = this.byId[bc.moon].rel, f = 1 / (1 + bc.massRatio);
         b.pos[0] -= m[0] * f; b.pos[1] -= m[1] * f; b.pos[2] -= m[2] * f;
       }
+      // A small moon of such a pair (Pluto's four) circles that common centre, not the planet.
+      const pair = b.def.aboutBarycenter && b.parent.def.barycenterOf;
+      if (pair) {
+        const m = this.byId[pair.moon].rel, f = 1 / (1 + pair.massRatio);
+        b.pos[0] += m[0] * f; b.pos[1] += m[1] * f; b.pos[2] += m[2] * f;
+      }
     }
     for (const b of this.bodies) {
       b.updateOrientation(jd);
-      const dx = sunPos[0] - b.pos[0], dy = sunPos[1] - b.pos[1], dz = sunPos[2] - b.pos[2];
-      const d = Math.hypot(dx, dy, dz) || 1;
-      b.sunDist = d;
-      b.sunDir.set(dx / d, dy / d, dz / d);
-      // Real sunlight at Neptune is 900x fainter than at Earth; compress that to a gentle falloff
-      // so every world is readable while the outer ones still feel dimmer.
-      b.sunGain = clamp(Math.pow(d / AU, -0.13), 0.55, 1.15);
+      this._light(b);
     }
+  }
+
+  /** Which star lights a body, from where and how strongly; and the next brightest, if any. */
+  _light(b) {
+    if (b.type === "star" || b.type === "barycenter") return;
+    let s1 = null, f1 = -1, s2 = null, f2 = -1;
+    for (const s of this.stars) {
+      const dx = s.pos[0] - b.pos[0], dy = s.pos[1] - b.pos[1], dz = s.pos[2] - b.pos[2];
+      const f = s.lum / (dx * dx + dy * dy + dz * dz || 1);
+      if (f > f1) { s2 = s1; f2 = f1; s1 = s; f1 = f; } else if (f > f2) { s2 = s; f2 = f; }
+    }
+    if (!s1) return;
+    let dx = s1.pos[0] - b.pos[0], dy = s1.pos[1] - b.pos[1], dz = s1.pos[2] - b.pos[2];
+    let d = Math.hypot(dx, dy, dz) || 1;
+    b.lightStar = s1;
+    b.sunDist = d;
+    b.sunDir.set(dx / d, dy / d, dz / d);
+    b.sunRadius = s1.radius;
+    // Real sunlight at Neptune is 900x fainter than at Earth; compress that to a gentle falloff
+    // so every world is readable while the outer ones still feel dimmer. (A star of another
+    // luminosity counts as the Sun at the distance where it would warm the body as much.)
+    b.sunGain = clamp(Math.pow(d / AU, -0.13) * (s1.lum === 1 ? 1 : Math.pow(s1.lum, 0.065)), 0.55, 1.15);
+    b.sunColor.copy(s1.daylight);
+    if (!s2) return;
+    // one star passing in front of the other dims its share of the light
+    b.sunColor.multiplyScalar(1 - this.hiddenFraction(b.pos, s1));
+    dx = s2.pos[0] - b.pos[0]; dy = s2.pos[1] - b.pos[1]; dz = s2.pos[2] - b.pos[2];
+    d = Math.hypot(dx, dy, dz) || 1;
+    b.sun2Dist = d;
+    b.sun2Dir.set(dx / d, dy / d, dz / d);
+    b.sun2Radius = s2.radius;
+    // The second sun's real share is f2 / f1; its square root is used, in the spirit of the
+    // compression above, so that a faint companion still casts a visible light of its own colour.
+    b.sun2Color.copy(s2.daylight).multiplyScalar(b.sunGain * Math.min(1, Math.sqrt(f2 / f1)) * (1 - this.hiddenFraction(b.pos, s2)));
+  }
+
+  /**
+   * How much of a star's disc is hidden, seen from a point (system coordinates, km), by the
+   * system's other stars: what makes an eclipsing binary dip, and dims a planet's daylight when
+   * one of its suns crosses the other.
+   */
+  hiddenFraction(p, star) {
+    const sx = star.pos[0] - p[0], sy = star.pos[1] - p[1], sz = star.pos[2] - p[2];
+    const ds = Math.hypot(sx, sy, sz);
+    if (!(ds > star.radius)) return 0;
+    const sa = Math.asin(star.radius / ds);
+    let seen = 1;
+    for (const o of this.stars) {
+      if (o === star) continue;
+      const ox = o.pos[0] - p[0], oy = o.pos[1] - p[1], oz = o.pos[2] - p[2];
+      const d = Math.hypot(ox, oy, oz);
+      if (d >= ds || d <= o.radius) continue;
+      const dot = sx * ox + sy * oy + sz * oz;
+      if (dot <= 0) continue;
+      // angle between the two from the cross product: from light-years away they are a
+      // millionth of a degree apart, far below what a cosine can tell from zero
+      const cx = sy * oz - sz * oy, cy = sz * ox - sx * oz, cz = sx * oy - sy * ox;
+      seen *= 1 - discCoverage(sa, Math.asin(o.radius / d), Math.atan2(Math.hypot(cx, cy, cz), dot));
+    }
+    return 1 - seen;
+  }
+
+  /**
+   * Where the camera is, measured from this system's origin, and how much of the system shows.
+   * Light-years from the Sun a world coordinate is a huge number, good only to metres or
+   * kilometres, so while the camera is riding one of this system's own bodies its position is
+   * rebuilt from that body's place in the system instead of by subtracting two such numbers.
+   */
+  locate(view) {
+    const cam = this.cam, o = this.origin, nav = view.nav;
+    const t = !this.home && nav && !nav.flight ? nav.target : null;
+    if (t && t.system === this && nav.dist < 50 * LY) {
+      t.local(cam);
+      cam[0] += nav.dir.x * nav.dist; cam[1] += nav.dir.y * nav.dist; cam[2] += nav.dir.z * nav.dist;
+    } else {
+      const c = view.camPos;
+      cam[0] = c[0] - o[0]; cam[1] = c[1] - o[1]; cam[2] = c[2] - o[2];
+    }
+    const dSun = Math.hypot(cam[0], cam[1], cam[2]);
+    this.dSun = dSun;
+    // the whole local scene dissolves as the camera leaves for the stars
+    this.localFade = 1 - logstep(this.fadeRange[0], this.fadeRange[1], dSun);
+    return this.localFade;
+  }
+
+  /** Stop drawing the whole system (the camera has left for somewhere else). */
+  hide() {
+    if (!this.active) return;
+    this.active = false;
+    for (const b of this.bodies) b.hide();
+    this.markers.visible = false;
+    for (const o of this.orbitLines) o.line.visible = false;
   }
 
   /** Camera-relative placement, level of detail, markers and orbit lines. */
   place(view, wallTime) {
     this.frame++;
     this.wallTime = wallTime;
-    const dSun = Math.hypot(view.camPos[0], view.camPos[1], view.camPos[2]);
-    this.dSun = dSun;
-    // the whole local scene dissolves as the camera leaves for the stars
-    this.localFade = 1 - logstep(0.4 * LY, 6 * LY, dSun);
+    this.active = true;
+    if (this.home) this.locate(view);
+    const dSun = this.dSun;
 
     for (const b of this.bodies) b.place(view);
     for (const b of this.bodies) b.refresh(view, this.jd);
@@ -837,24 +1078,31 @@ export class SolarSystem {
 
     const pos = this.markers.geometry.attributes.position, alpha = this.markers.geometry.attributes.alpha;
     const s = this.settings;
-    const fadeFar = 1 - logstep(0.03 * LY, 0.6 * LY, dSun);
+    const fadeFar = 1 - logstep(this.markerRange[0], this.markerRange[1], dSun);
+    // Our Sun keeps its name however far you go (main.js turns it into "you are here"); another
+    // system's stars hand over to the one name of the system as it shrinks to a point.
+    const starFar = this.home ? 1 : fadeFar;
     this.bodies.forEach((b, i) => {
       pos.setXYZ(i, b.camRel.x, b.camRel.y, b.camRel.z);
       let a = 1 - smoothstep(1.3, 3.6, b.pxR);
       let labelA = 1 - smoothstep(110, 260, b.pxR);
       // how large this body's orbit looks from here decides whether it earns a dot and a name
-      if (b.parent) {
-        const orbitPx = ((b.orbit.a) / Math.max(b.parent.dist, 1e-9)) * view.pixelScale;
-        const lo = b.type === "moon" ? 9 : b.type === "planet" ? 3 : 14, hi = lo * 3.2;
+      if (b.orbit && b.type !== "star") {
+        // (something passing through on an unbound path counts by how far out it now is)
+        const size = b.orbit.open ? Math.max(b.orbit.a, b.sunDist) : b.orbit.a;
+        const orbitPx = (size / Math.max(b.parent ? b.parent.dist : dSun, 1e-9)) * view.pixelScale;
+        const lo = b.type === "moon" ? 9 : b.type === "planet" || b.type === "scale" ? 3 : 14, hi = lo * 3.2;
         const vis = smoothstep(lo, hi, orbitPx);
         a *= vis; labelA *= vis;
         b.orbitPx = orbitPx;
       }
       if ((b.type === "asteroid" && !s.showAsteroids) || (b.type === "comet" && !s.showComets)) { a = 0; labelA = 0; }
       if (b.type === "star") { a *= 0; labelA = 1 - smoothstep(110, 260, b.pxR); }
+      if (b.type === "barycenter") { a = 0; labelA = 0; }
+      if (b.type === "scale") a = 0;
       if (!b.screen.inFront || hidden(b)) { a = 0; labelA = 0; }
       b.markerAlpha = a * fadeFar * (s.showMarkers ? 1 : 0);
-      b.labelAlpha = labelA * (b.type === "star" ? 1 : fadeFar);
+      b.labelAlpha = labelA * (b.type === "star" ? starFar : fadeFar);
       alpha.setX(i, b.markerAlpha);
     });
     pos.needsUpdate = true;
@@ -867,7 +1115,7 @@ export class SolarSystem {
   /** The body under a screen point, if any (generous hit areas for small dots). */
   pick(x, y) {
     let best = null, bestScore = Infinity;
-    for (const b of this.bodies) {
+    for (const b of this.shown) {
       if (!b.screen.inFront) continue;
       const shown = b.pxR > 0.6 || b.markerAlpha > 0.05;
       if (!shown) continue;

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Solar System Explorer: from Earth's surface to the edge of the universe</title>
-  <meta name="description" content="An interactive, real-scale 3D browser of the Solar System and beyond: streaming hi-res planetary imagery, real-time positions, 110,000 real stars, the Milky Way and the cosmic web.">
+  <meta name="description" content="An interactive, real-scale 3D browser of the Solar System and beyond: streaming hi-res planetary imagery, real-time positions, 110,000 real stars, other star systems with their planets, the Milky Way and the cosmic web.">
   <meta name="theme-color" content="#000000">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='6' fill='%23ffc24d'/%3E%3Cellipse cx='16' cy='16' rx='14' ry='6' fill='none' stroke='%237db7ff' stroke-width='1.6' transform='rotate(-24 16 16)'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/app.css">
@@ -118,6 +118,8 @@
           <option value="2020-06-26T00:00:00Z" data-rate="5" data-focus="neowise" data-dist="60000000">Comet NEOWISE · 2020</option>
           <option value="2061-07-10T00:00:00Z" data-rate="5" data-focus="halley" data-dist="60000000">Halley returns · 2061</option>
           <option value="2020-12-21T18:00:00Z" data-rate="5" data-focus="place:solar-system">Jupiter-Saturn conjunction · 2020</option>
+          <option value="2017-09-02T00:00:00Z" data-rate="5" data-focus="oumuamua" data-dist="90000000">ʻOumuamua swings past the Sun · 2017</option>
+          <option value="2025-10-20T00:00:00Z" data-rate="5" data-focus="atlas3i" data-dist="90000000">Interstellar comet 3I/ATLAS · 2025</option>
           <option value="2017-11-01T00:00:00Z" data-rate="7" data-focus="bh:sgr-a" data-dist="3.6e11">Star S2 rounds the Milky Way's black hole · 2018</option>
         </select>
       </div>
@@ -158,11 +160,16 @@
     </dl>
     <h2>What is real here</h2>
     <ul>
-      <li>Sizes, distances and orbits are to scale; positions are computed for the date shown.</li>
+      <li>Sizes, distances and orbits are to scale; positions are computed for the date shown. A body with no map (most small moons and asteroids) gets a generated surface matched to its measured size, shape and colour, and its info panel says so.</li>
+      <li>The interstellar visitors ʻOumuamua, Borisov and 3I/ATLAS follow their measured paths. ʻOumuamua's shape is not known: it is shown as the long body its changing brightness suggests.</li>
+      <li>The heliosphere's two surfaces are set at the distances where the Voyagers crossed them; the rest of its shape, and its tail above all, is a model. The radio bubble marks how far our signals have had time to travel, not how far they could be heard.</li>
       <li>With "Today's Earth" switched on (Layers), the globe shows NASA's real daily satellite mosaic for the date on the clock — the actual clouds, weather and sea ice — fading to the cloudless high-resolution base as you zoom to street level.</li>
       <li>Every star is a catalogued star at its measured distance.</li>
+      <li>Fifteen other star systems are drawn in full (among them Alpha Centauri, Sirius, TRAPPIST-1, Kepler-16, Algol, HR 8799, Beta Pictoris, Betelgeuse and Eta Carinae) from measured positions, masses, sizes, temperatures and orbits, moved to the date on the clock: double stars circle each other, Algol really dims every 2.87 days, and planets cross their stars on time. No telescope has resolved any of their planets, so every surface is an artist's impression, and where a size or the tilt of an orbit has not been measured the info panel says so. Starlight on a planet is shown part-way to white, as an eye there would adapt.</li>
       <li>Satellites are propagated live from current orbital elements (SGP4); spacecraft follow real JPL trajectories.</li>
       <li>Nebulae, clusters and nearby galaxies sit at their catalogued positions and distances.</li>
+      <li>Remnants, jets, streams and far galaxies (the Homunculus, Cassiopeia A, SN 1987A, SS 433, the Fermi bubbles, Hoag's Object and others) are built to their measured sizes, shapes, tilts and speeds; several grow or light up with the date. Their fine detail is generated, and those seen only in radio, X-rays or gamma rays are in false colour. The Sagittarius Stream is a model orbit, the Local Bubble a sketch, and the Magellanic Stream's distance a guess: each one's info panel says what is measured.</li>
+      <li>Around giant stars, the circles named after our planets are their orbits drawn to the same scale, for comparison. Nothing orbits there.</li>
       <li>Black holes are ray-traced: light is followed through the curved space of a non-rotating hole, so the lensing, the shadow and the Doppler and gravitational shifts of the glowing gas are computed, not painted. Spin is not modelled. The stars orbiting Sagittarius A* follow their measured orbits.</li>
       <li>Disc colours are thermal, compressed into the visible range (real discs peak in ultraviolet or X-rays); the orange of Sagittarius A* and M87* follows the radio images.</li>
       <li>The belts, the Oort cloud, the cosmic web, the star fields around distant black holes and their host galaxies are statistical models.</li>
@@ -178,7 +185,9 @@
       <li>Sky: NASA Scientific Visualization Studio, Deep Star Maps 2020</li>
       <li>Milky Way: NASA/JPL-Caltech/ESO/R. Hurt</li>
       <li>Stars: HYG database v4.1 (CC BY-SA 4.0) · Constellations: d3-celestial</li>
-      <li>Orbits &amp; spacecraft trajectories: NASA/JPL Solar System Dynamics &amp; Horizons</li>
+      <li>Other star systems: Akeson et al. 2021 and Kervella et al. 2017 (Alpha Centauri), Bond et al. 2017 (Sirius), Agol et al. 2021 (TRAPPIST-1), Doyle et al. 2011 (Kepler-16), Baron et al. 2012 (Algol), Marois et al. 2008–2010 and the GRAVITY Collaboration 2019 (HR 8799), Konacki &amp; Wolszczan 2003 (PSR B1257+12), Mayor &amp; Queloz 1995 (51 Pegasi)</li>
+      <li>Orbits &amp; spacecraft trajectories: NASA/JPL Solar System Dynamics (Small-Body Database) &amp; Horizons</li>
+      <li>Nebulae, streams and far galaxies: Nidever et al. 2008, Law &amp; Majewski 2010, Zucker et al. 2022, Su, Slatyer &amp; Finkbeiner 2010, Clowe et al. 2006, Naidu et al. 2025; planet nurseries: the ALMA Partnership 2015, the GRAVITY Collaboration 2021</li>
       <li>Live satellite elements: CelesTrak (Dr. T.S. Kelso)</li>
       <li>Black holes: stellar orbits from Gillessen et al. 2017 and the GRAVITY Collaboration; masses and orientations from the Event Horizon Telescope, GRAVITY and Gaia (El-Badry et al. 2023)</li>
       <li>Beyond the horizon: cosmological parameters from Planck 2018; star-formation history from Madau &amp; Dickinson 2014; bubble universes after Coleman &amp; De Luccia 1980 and Guth &amp; Weinberg 1983</li>

@@ -1,6 +1,6 @@
 # Solar System Explorer
 
-A real-scale, real-time 3D browser of the Solar System and everything beyond it. Start 60 metres above a city street, scroll out past the Moon, the planets, 110,000 real stars and the Milky Way, and stop at the edge of the observable universe. Or keep scrolling: past the edge the map continues into theory, through the unseen rest of our universe and out into the multiverse. It runs in a browser tab: nothing to install, no build step.
+A real-scale, real-time 3D browser of the Solar System and everything beyond it. Start 60 metres above a city street, scroll out past the Moon, the planets, 110,000 real stars and the Milky Way, and stop at the edge of the observable universe. On the way, visit other stars' planets, a world with two suns, a star as wide as Jupiter's orbit and the wreck of a supernova. Or keep scrolling: past the edge the map continues into theory, through the unseen rest of our universe and out into the multiverse. It runs in a browser tab: nothing to install, no build step.
 
 **[Open the live demo →](https://artofscripting.github.io/Solar-System-3D-Model/solar_system.html)**
 
@@ -11,6 +11,10 @@ A real-scale, real-time 3D browser of the Solar System and everything beyond it.
 | [![Aerial imagery of lower Manhattan](screenshots/manhattan.jpg)](screenshots/manhattan.jpg) | [![Saturn with its shadow falling across the rings](screenshots/saturn.jpg)](screenshots/saturn.jpg) | [![Mars from orbit](screenshots/mars.jpg)](screenshots/mars.jpg) |
 | **A quasar's disc, bent by its black hole** | **The Milky Way from outside** | **The observable universe** |
 | [![Ray-traced accretion disc of the quasar 3C 273](screenshots/quasar.jpg)](screenshots/quasar.jpg) | [![The Milky Way seen from above its disc](screenshots/milky-way.jpg)](screenshots/milky-way.jpg) | [![The cosmic web inside the sphere of the microwave background](screenshots/universe.jpg)](screenshots/universe.jpg) |
+| **Seven Earth-sized worlds: TRAPPIST-1** | **Two suns behind Kepler-16b** | **Planets forming: HL Tauri** |
+| [![The seven orbits of the TRAPPIST-1 planets round their red star](screenshots/trappist-1.jpg)](screenshots/trappist-1.jpg) | [![The dark disc of Kepler-16b with its two suns beyond it, against the Milky Way](screenshots/kepler-16b.jpg)](screenshots/kepler-16b.jpg) | [![The rings and gaps of the dust disc round HL Tauri](screenshots/hl-tauri.jpg)](screenshots/hl-tauri.jpg) |
+| **The heliosphere the Voyagers left** | **Betelgeuse, with Jupiter's and Saturn's orbits for scale** | **The rings of supernova 1987A** |
+| [![The Sun's bubble in interstellar gas: the termination shock inside the comet-shaped heliopause](screenshots/heliosphere.jpg)](screenshots/heliosphere.jpg) | [![The red supergiant Betelgeuse inside circles the size of two planets' orbits](screenshots/betelgeuse.jpg)](screenshots/betelgeuse.jpg) | [![Three rings of gas round the remains of supernova 1987A](screenshots/sn1987a.jpg)](screenshots/sn1987a.jpg) |
 | **Beyond the horizon (theory)** | **Our universe as a bubble (theory)** | **The multiverse (theory)** |
 | [![The observable universe inside a haze of unseen galaxies and a shell of glowing plasma](screenshots/beyond-horizon.jpg)](screenshots/beyond-horizon.jpg) | [![Our bubble universe: its wall, the Big Bang shell and the observable universe at the centre, among other bubbles](screenshots/bubble-universe.jpg)](screenshots/bubble-universe.jpg) | [![A foam of bubble universes of many sizes and colours](screenshots/multiverse.jpg)](screenshots/multiverse.jpg) |
 
@@ -20,8 +24,11 @@ A real-scale, real-time 3D browser of the Solar System and everything beyond it.
 
 **The Solar System, to scale and on time**
 
-- The Sun, 8 planets, 6 dwarf planets, 22 moons, 10 asteroids and 7 comets, each where it actually is for the date on the clock.
-- Any date from the year 1000 to 3000, at ten speeds from real time to ten years per second, forwards or backwards. An Events menu jumps to eclipses, comet passes and a planetary conjunction.
+- The Sun, 8 planets, 9 dwarf planets, 44 moons, 16 asteroids, centaurs and Kuiper-belt objects, and 7 comets, each where it actually is for the date on the clock. Among them: Pluto's four small moons circling the balance point of Pluto and Charon, the two-lobed Arrokoth, and Didymos with the moon a spacecraft was flown into.
+- Eight ring systems: Saturn's, the faint ones of Jupiter, Uranus and Neptune, and the rings found since 2013 round the small worlds Chariklo, Chiron, Haumea and Quaoar.
+- The three known visitors from other stars, ʻOumuamua, Borisov and 3I/ATLAS, on the open paths that carry them through once and away.
+- The heliosphere: the bubble the Sun's wind blows in interstellar gas, with the two boundaries both Voyagers have crossed. And the radio bubble, one light-year wider for every year since the first transmissions, which follows the date on the clock.
+- Any date from the year 1000 to 3000, at ten speeds from real time to ten years per second, forwards or backwards. An Events menu jumps to eclipses, comet passes, a planetary conjunction and two interstellar visitors rounding the Sun.
 - Lighting follows the geometry: atmospheres that scatter sunlight, city lights on Earth's night side, drifting clouds and their shadows, sun glint on the oceans, Saturn's shadow on its rings and the rings' shadow on Saturn, comet tails that grow near the Sun, and the Moon's shadow crossing Earth during a solar eclipse.
 
 **Surfaces you can zoom into**
@@ -38,8 +45,22 @@ A real-scale, real-time 3D browser of the Solar System and everything beyond it.
 **Beyond the Solar System**
 
 - 109,606 catalogued stars at their measured distances, so the constellations look right from Earth and come apart as you leave. 461 are searchable by name.
-- 23 nebulae and star clusters, 31 other galaxies of the Local Group, 26 nearby galaxies and clusters, and 13 larger structures from the Coma Cluster to the Sloan Great Wall. Beyond them, the cosmic web and the microwave background at the edge.
-- 9 pulsars — spinning neutron stars — at their real positions, from the Crab Pulsar and the first one ever found to the double pulsar and the heaviest known. Each ticks at its true rotation period; fly in close and twin lighthouse beams sweep from the magnetic poles.
+- 23 nebulae and star clusters, 31 other galaxies of the Local Group, 27 nearby galaxies and clusters, and 13 larger structures from the Coma Cluster to the Sloan Great Wall. Beyond them, the cosmic web and the microwave background at the edge.
+- 10 pulsars — spinning neutron stars — at their real positions, from the Crab Pulsar and the first one ever found to the double pulsar, the heaviest known and a magnetar. Each ticks at its true rotation period; fly in close and twin lighthouse beams sweep from the magnetic poles.
+
+**Other stars' systems**
+
+- Fifteen real systems drawn in full, with 22 stars and 22 planets, from measured positions, masses, sizes, temperatures and orbits: Alpha Centauri (two suns and Proxima with its planets), Sirius and its white dwarf, the seven Earth-sized worlds of TRAPPIST-1, 51 Pegasi b, the four imaged giants of HR 8799, Kepler-16b with its two suns, the three-star system Algol, and the first exoplanets ever found, round the pulsar PSR B1257+12.
+- They keep time with the clock. Double stars circle each other, Algol dims to a third of its brightness every 2.87 days as seen from anywhere, including Earth, and planets cross their stars when they really do.
+- Each world is lit by its own star's colour, and by two stars where there are two.
+- Three planet nurseries: the ringed disc of HL Tauri, PDS 70 with two planets caught still forming, and Beta Pictoris with its two giants inside an edge-on disc of rubble. Every grain of dust is on its own orbit.
+- Giant stars to scale: Betelgeuse, VY Canis Majoris and UY Scuti, each with the orbits of two of our planets drawn round it for comparison; and Eta Carinae, two enormous stars on a five-year orbit.
+
+**Unusual things in the cosmos**
+
+- What dying stars leave: the Homunculus Nebula round Eta Carinae, the shell of Cassiopeia A, the three rings of supernova 1987A, and SS 433, whose jets trace corkscrews through the bubble of its own supernova. Several follow the clock: remnants grow from the dates of their explosions, and the rings of 1987A light up on the day it was seen.
+- Around the Milky Way: the Local Bubble the Sun is passing through, the Fermi bubbles above and below the galaxy's centre, and the Sagittarius and Magellanic streams.
+- Farther off: Hoag's Object, Stephan's Quintet (with its fifth member left behind as you approach, because it was never part of the group), the Bullet Cluster, and MoM-z14, the most distant galaxy known.
 
 **Black holes**
 
@@ -55,20 +76,22 @@ A real-scale, real-time 3D browser of the Solar System and everything beyond it.
 
 **Finding your way**
 
-- Search, a collapsible object browser, a scale ruler that runs from "Surface" to "Multiverse", a 27-stop Grand Tour, and an info panel with live distances for whatever you are looking at.
+- Search, a collapsible object browser, a scale ruler that runs from "Surface" to "Multiverse", a 38-stop Grand Tour, and an info panel with live distances for whatever you are looking at.
 
 ## What is real and what is not
 
 | | |
 |---|---|
-| **Measured** | Sizes, distances, orbits and rotation of Solar System bodies. Positions, brightness and colour of stars. Positions of satellites and spacecraft. Positions, distances and sizes of nebulae, galaxies and clusters. Positions, distances and rotation periods of pulsars. Black-hole masses and the orbits of the stars around Sagittarius A*. |
-| **Computed from physics** | Day and night, eclipses, ring shadows, atmospheric scattering. Light bending, Doppler and gravitational shifts around black holes. |
-| **Statistical models** | The asteroid belt, Trojans, Kuiper belt and Oort cloud. The 3D structure of the Milky Way (built from R. Hurt's NASA/JPL-Caltech map). The internal shapes of other galaxies. The cosmic web. Star fields and host galaxies around distant black holes. |
-| **Artist's impression** | The surfaces of Eris, Haumea and Makemake, which nobody has seen. Generated surfaces for small moons, asteroids and comet nuclei that have no global map. Accretion-disc colours: thermal, but shifted into the visible range (real discs peak in ultraviolet or X-rays). The orientation and sweep of pulsar beams, which are unmeasured for most pulsars and drawn illustratively (the position, distance and spin rate are real). |
+| **Measured** | Sizes, distances, orbits and rotation of Solar System bodies, and the paths of the interstellar visitors. Positions, brightness and colour of stars. Positions of satellites and spacecraft. Positions, distances and sizes of nebulae, galaxies and clusters. Positions, distances and rotation periods of pulsars. Black-hole masses and the orbits of the stars around Sagittarius A*. For the other star systems: where they are, the masses, sizes and temperatures of their stars, and the orbits of stars and planets (a planet's size only where it crosses its star or has been imaged). The distances at which the Voyagers crossed the edges of the heliosphere. The sizes, shapes, tilts and expansion speeds of the nebulae and remnants. |
+| **Computed from physics** | Day and night, eclipses, ring shadows, atmospheric scattering. The light of one or two suns on a planet, and the dimming of a double star when one member covers the other. Light bending, Doppler and gravitational shifts around black holes. Distances to far galaxies from their redshifts. |
+| **Statistical models** | The asteroid belt, Trojans, Kuiper belt and Oort cloud. The 3D structure of the Milky Way (built from R. Hurt's NASA/JPL-Caltech map). The internal shapes of other galaxies. The cosmic web. Star fields and host galaxies around distant black holes. The individual grains of dust discs and the knots, filaments and stars of nebulae, remnants and far galaxies. The Sagittarius Stream, which is an orbit followed in a simple model of the galaxy's gravity. |
+| **Artist's impression** | The surface of every planet beyond the Solar System: none has ever been resolved. The surfaces of Eris, Haumea, Makemake, Quaoar and other worlds nobody has seen. Generated surfaces for small moons, asteroids and comet nuclei that have no global map. The shape of ʻOumuamua, known only from how its brightness varied. The shape of the heliosphere away from where the Voyagers crossed it, the surface of the Local Bubble, and the distance of the Magellanic Stream. Accretion-disc colours: thermal, but shifted into the visible range (real discs peak in ultraviolet or X-rays). Colours of things seen only in X-rays, gamma rays or radio. The orientation and sweep of pulsar beams, and the flares of the magnetar, drawn illustratively (the position, distance and spin rate are real). |
 | **Theory, never observed** | Everything past the observable universe: the galaxies beyond our horizon, our universe as a bubble, the other bubbles. Drawn by the theory's own rules where it has them: an open Friedmann universe inside each bubble (Coleman & De Luccia), which fixes the order and proportions of the shells; bubble sizes falling as the fourth power of the radius (Guth & Weinberg); galaxy colours from the measured history of star formation. Guesses where it has none: how crowded the bubbles are, what share meet each fate, and every colour. |
-| **Not modelled** | Black-hole spin. Gravitational pulls between planets (orbits are Keplerian ellipses with slow drifts). Terrain height and buildings (surfaces are smooth). Light-travel time. |
+| **Not modelled** | Black-hole spin. Gravitational pulls between planets, here or round other stars (orbits are Keplerian ellipses with slow drifts). Terrain height and buildings (surfaces are smooth). Light-travel time: everything beyond the Solar System is shown as it is seen from here on the date of the clock. |
 
-How accurate is "where it actually is"? Planets use JPL's approximate elements, which are best between 1800 and 2050; outside that range the date is marked "approx." The Moon is good to a couple of arcminutes: at the peak of the total solar eclipses of August 2026 and April 2024, the centre of its shadow lands roughly 100 to 250 km from where it really was. Satellite positions are only meaningful within a few days of the present, so that layer hides itself when the clock is elsewhere.
+In the app, each object's info panel says which of these apply to it: an exoplanet's panel says its surface is an impression and names what has and has not been measured.
+
+How accurate is "where it actually is"? Planets use JPL's approximate elements, which are best between 1800 and 2050; outside that range the date is marked "approx." The Moon is good to a couple of arcminutes: at the peak of the total solar eclipses of August 2026 and April 2024, the centre of its shadow lands roughly 100 to 250 km from where it really was. Satellite positions are only meaningful within a few days of the present, so that layer hides itself when the clock is elsewhere. Beyond the Solar System the orbits were checked against what has been observed: the model puts Alpha Centauri B and Sirius B where they have been measured over the past 25 years, Beta Pictoris b where it was photographed in 2003, 2012 and 2018, and each TRAPPIST-1 planet in front of its star at its published transit time.
 
 ## Controls
 
@@ -93,7 +116,7 @@ How accurate is "where it actually is"? Planets use JPL's approximate elements, 
 | `?` | Controls and credits |
 | `Esc` | Close panels, end the tour |
 
-The layers button switches 21 layers on and off and offers four quality presets, from Low for older laptops and phones to Ultra for a fast desktop GPU. Your choices are remembered in the browser.
+The layers button switches 25 layers on and off and offers four quality presets, from Low for older laptops and phones to Ultra for a fast desktop GPU. Your choices are remembered in the browser.
 
 ## Run it locally
 
@@ -118,6 +141,9 @@ The address updates as you fly, so a view can be shared by copying the URL:
 solar_system.html#mars
 solar_system.html#place:milky-way
 solar_system.html#bh:m87
+solar_system.html#trappist-1e
+solar_system.html#system:alpha-centauri
+solar_system.html#odd:casA
 solar_system.html#poi:Orion%20Nebula%20(M42)
 solar_system.html#earth:Houston%2C%20Texas
 solar_system.html#place:multiverse
@@ -156,11 +182,13 @@ index.html              redirect to solar_system.html
 css/app.css             interface styles
 src/main.js             renderer, scenes, post-processing, frame loop
 src/core/               astronomy maths, clock, camera, units, blackbody colour, cosmology
-src/data/               catalogues: bodies, places on Earth, deep sky, pulsars, black holes,
-                        and the places and bubble kinds past the horizon
-src/scene/              everything drawn: planets, tile globes, belts, stars, deep sky,
-                        pulsars, satellites, spacecraft, black holes, bubble universes,
-                        and all the shaders
+src/data/               catalogues: bodies, other star systems, places on Earth, deep sky,
+                        pulsars, black holes, nebulae and other oddities, and the places and
+                        bubble kinds past the horizon
+src/scene/              everything drawn: planets, tile globes, belts, stars, other star
+                        systems, the heliosphere, deep sky, pulsars, remnants and streams,
+                        satellites, spacecraft, black holes, bubble universes, and all the
+                        shaders
 src/ui/                 object browser, search, info panel, labels, tour
 data/                   star catalogue, constellations, spacecraft trajectories (generated)
 textures/               planet maps and sky panoramas (generated)
@@ -170,6 +198,7 @@ tools/build_assets.py   regenerates data/ and textures/ from their sources
 A few of the ideas that make one continuous zoom possible:
 
 - **One world, double precision.** The simulation runs in kilometres in a single Sun-centred frame, in 64-bit floats. Each frame is drawn relative to the camera, so the GPU only ever sees small numbers near the viewer. Two scenes share the camera's orientation: the Solar System in kilometres with a logarithmic depth buffer, and the cosmos in light-years with no depth at all.
+- **One system, any star.** The code that draws the Solar System is not special to it. The same class is built again for Alpha Centauri, TRAPPIST-1 and the rest from their own lists of bodies, set at their measured places among the stars, so their planets get the same lighting, eclipses, orbit lines and labels as ours. Thousands of light-years out a 64-bit position is good only to kilometres, so while the camera rides a body of such a system its position is rebuilt from the body's place within the system, not by subtracting two huge numbers.
 - **Streaming globes.** A quadtree of map tiles draped over a sphere and refined where the camera is close, for both geographic and Web Mercator tile pyramids.
 - **Orbits on the GPU.** Tens of thousands of belt objects each carry their own orbital elements and are moved along their orbits in the vertex shader.
 - **A camera for every scale.** Zoom is exponential in altitude. "Up" shifts from the planet's pole to the ecliptic pole to the galactic pole as you leave. Flights between targets follow van Wijk and Nuij's smooth zoom-and-pan path.
@@ -184,6 +213,9 @@ A few of the ideas that make one continuous zoom possible:
 - Each spacecraft appears only within the span of its published trajectory. Juno's ends in August 2025.
 - Surfaces have no terrain height and no 3D buildings.
 - Black holes are non-rotating.
+- Other star systems are drawn from published orbits, without the pulls of the planets on one another: over many years the real ones drift from what is shown. Where an orbit's tilt, or where a planet is on it today, has not been measured, a value is assumed, and the data file says where. The constants that time Algol's eclipses have not been re-verified against a current ephemeris; an error there would shift when the eclipses fall, not their depth or length.
+- Janus and Epimetheus, which swap orbits every four years, are shown on the orbits they hold from 2026 to 2030 and do not swap.
+- Structures seen only in radio, X-rays or gamma rays are in false colour, and the smallest details of nebulae, discs and remnants are generated, not mapped.
 - Past the observable universe the map is theory, and distances on it are coordinates of that map, not measurements. It is drawn for one assumed value of the curvature of space (0.002); if space is flatter, everything out there is farther away, possibly by many orders of magnitude. No light passes between bubbles, so nobody could have this view.
 
 ## Credits
@@ -197,7 +229,9 @@ A few of the ideas that make one continuous zoom possible:
 - **Milky Way map:** NASA/JPL-Caltech/ESO/R. Hurt
 - **Stars:** [HYG database](https://github.com/astronexus/HYG-Database) v4.1 (CC BY-SA 4.0)
 - **Constellation figures:** [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3-Clause)
-- **Orbits and spacecraft trajectories:** NASA/JPL Solar System Dynamics and Horizons
+- **Orbits and spacecraft trajectories:** NASA/JPL Solar System Dynamics (Small-Body Database) and Horizons
+- **Other star systems:** Akeson et al. 2021 and Kervella et al. 2017 (Alpha Centauri), Bond et al. 2017 (Sirius), Agol et al. 2021 (TRAPPIST-1), Doyle et al. 2011 (Kepler-16), Baron et al. 2012 (Algol), Marois et al. 2008 and 2010, Wang et al. 2018 and the GRAVITY Collaboration 2019 and 2021 (HR 8799, PDS 70), Konacki & Wolszczan 2003 (PSR B1257+12), Mayor & Queloz 1995 (51 Pegasi), the ALMA Partnership 2015 (HL Tauri), Madura et al. 2012 and Damineli et al. 2008 (Eta Carinae); other figures from the objects' Wikipedia pages as of December 2026
+- **Nebulae, streams and far galaxies:** Nidever et al. 2008 (Magellanic Stream), Law & Majewski 2010 (Sagittarius), Zucker et al. 2022 (Local Bubble), Su, Slatyer & Finkbeiner 2010 (Fermi bubbles), Clowe et al. 2006 (Bullet Cluster), Naidu et al. 2025 (MoM-z14)
 - **Live satellite elements:** [CelesTrak](https://celestrak.org/) (Dr. T.S. Kelso)
 - **Pulsars:** positions, distances and periods from the [ATNF Pulsar Catalogue](https://www.atnf.csiro.au/research/pulsar/psrcat/) (Manchester et al. 2005) and published measurements
 - **Black holes:** stellar orbits from Gillessen et al. 2017 and the GRAVITY Collaboration; masses and orientations from the Event Horizon Telescope, GRAVITY and Gaia (El-Badry et al. 2023)

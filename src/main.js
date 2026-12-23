@@ -3,7 +3,8 @@
 // Two scenes are drawn back to front with the same camera orientation:
 //   cosmos  light-years, no depth buffer  : sky panorama, stars, galaxies, cosmic web, and
 //                                           (as theory, not data) what lies past the horizon
-//   local   kilometres, logarithmic depth : the solar system
+//   local   kilometres, logarithmic depth : the solar system, and any other star system
+//                                           the camera has flown to
 // Both are camera-relative (camera at the origin), so precision never depends on where you are.
 
 import * as THREE from "three";
@@ -26,9 +27,12 @@ import { Satellites } from "./scene/satellites.js";
 import { Spacecraft } from "./scene/spacecraft.js";
 import { DeepSky, GC_LY } from "./scene/deepsky.js";
 import { Multiverse } from "./scene/multiverse.js";
+import { Oddities } from "./scene/oddities.js";
 import { POIObjects } from "./scene/pois.js";
 import { Pulsars } from "./scene/pulsars.js";
+import { Reach } from "./scene/reach.js";
 import { Stars } from "./scene/stars.js";
+import { StarSystems } from "./scene/starsystems.js";
 import { SolarSystem } from "./scene/system.js";
 import { Labels } from "./ui/labels.js";
 import { UI } from "./ui/ui.js";
@@ -47,6 +51,7 @@ const TOGGLES = {
   showOrbits: true, showLabels: true, showMarkers: true, showAsteroids: true, showComets: true, showKuiper: true, showOort: true,
   milkyWay: true, constellations: false, starNames: true, atmosphere: true, clouds: true, glare: true, bloom: true, streaming: true,
   satellites: true, spacecraft: true, deepSky: true, pulsars: true, blackHoles: true, liveEarth: false, multiverse: true,
+  heliosphere: true, radioBubble: true, oddities: true,
 };
 
 const SETTINGS_VERSION = 2;
@@ -124,11 +129,22 @@ export class App {
     this.belts = new Belts({ scene: this.local, settings: s, shared: this.shared, sun: this.system.sun });
     this.satellites = new Satellites({ scene: this.local, earth: this.system.byId.earth, shared: this.shared, settings: s });
     this.spacecraft = new Spacecraft({ scene: this.local, shared: this.shared, settings: s, sun: this.system.sun });
+    // the edge of the Sun's wind, and the front of our radio signals
+    this.reach = new Reach({ local: this.local, cosmos: this.cosmos, settings: s });
     this.stars = new Stars({ scene: this.cosmos, shared: this.shared, settings: s });
     this.stars._buildSky(this.assets);
+    // other stars with their companions and planets, each a system like ours at its own place
+    this.starSystems = new StarSystems({ scene: this.local, cosmos: this.cosmos, assets: this.assets, settings: s, shared: this.shared, stars: this.stars });
     this.deepsky = new DeepSky({ scene: this.cosmos, shared: this.shared, settings: s, assets: this.assets });
     this.pois = new POIObjects({ scene: this.cosmos, shared: this.shared, settings: s });
     this.pulsars = new Pulsars({ scene: this.cosmos, shared: this.shared, settings: s });
+    // remnants, jets, streams, bubbles and strange galaxies
+    this.oddities = new Oddities({ scene: this.cosmos, shared: this.shared, settings: s });
+    // a pulsar whose planets are shown: its schematic beams make way for them up close
+    for (const sys of this.starSystems.systems) {
+      const pulsar = sys.def.pulsar && this.pulsars.objects.find((o) => o.id === sys.def.pulsar);
+      if (pulsar) pulsar.system = sys;
+    }
     const gl = this.renderer;
     this.hdr = !s.forceLDR && gl.capabilities.isWebGL2 && (gl.extensions.has("EXT_color_buffer_float") || gl.extensions.has("EXT_color_buffer_half_float"));
     this.blackholes = new BlackHoles({ scene: this.cosmos, overlay: this.overlay, shared: this.shared, settings: s, clock: this.clock, hdr: this.hdr });
@@ -151,6 +167,7 @@ export class App {
     if (this.multiverse) this.nav.maxDistance = MULTIVERSE_MAX_LY * LY;
     this.view.camPos = this.nav.camPos;
     this.view.camQuat = this.nav.camQuat;
+    this.view.nav = this.nav;
     this.lastInput = 0;
 
     this.labels = new Labels(labelRoot);
@@ -171,17 +188,31 @@ export class App {
   _buildTargets() {
     this.targets = new Map();
     const nav = this.nav;
-    for (const b of this.system.bodies) {
+    const addBody = (b, sys) => {
+      const o = sys.origin;
       this.targets.set(b.id, {
         id: b.id, name: b.name, kind: "body", ref: b,
         // radius of the surface under the camera, so altitude is true height above the ground
         get navRadius() { return b.surfaceRadius(nav.dir); },
         get minAlt() { return b.minAltitude; },
-        defaultDist: b.radius * (b.type === "star" ? 4.6 : 3.3),
-        posKm: (out) => (out.set(b.pos), out),
+        defaultDist: b.radius * (b.def.viewRadii ?? (b.type === "star" ? 4.6 : 3.3)),
+        posKm: sys.home ? (out) => (out.set(b.pos), out) : (out) => { out[0] = o[0] + b.pos[0]; out[1] = o[1] + b.pos[1]; out[2] = o[2] + b.pos[2]; return out; },
         getPole: (out) => b.getPole(out),
         get spinRate() { return b.spinRate; },
         sunDir: (out) => (b.type === "star" ? null : out.copy(b.sunDir)),
+        // in another star system: which one, where the body is within it (exact, unlike its
+        // world position light-years from here), and which way is up there
+        ...(sys.home ? {} : { system: sys, local: (out) => (out.set(b.pos), out), frameUp: sys.frameUp }),
+      });
+    };
+    for (const b of this.system.bodies) addBody(b, this.system);
+    for (const sys of this.starSystems.systems) {
+      for (const b of sys.shown) addBody(b, sys);
+      // the system as a whole: its centre of mass, from far enough to take in every orbit
+      this.targets.set("system:" + sys.id, {
+        id: "system:" + sys.id, name: sys.name, kind: "system", ref: sys, system: sys, navRadius: 0,
+        minAlt: sys.viewDist * 0.02, defaultDist: sys.viewDist,
+        posKm: (out) => (out.set(sys.origin), out), local: (out) => out.fill(0), frameUp: sys.frameUp,
       });
     }
     const sun = this.system.sun;
@@ -197,6 +228,7 @@ export class App {
     for (const o of this.deepsky.objects) this._addCosmicTarget(o);
     for (const o of this.pois.objects) this._addCosmicTarget(o);
     for (const o of this.pulsars.objects) this._addCosmicTarget(o);
+    for (const o of this.oddities.objects) this._addCosmicTarget(o);
     for (const o of this.multiverse?.objects ?? []) this._addCosmicTarget(o);
     for (const t of this.blackholes.targets) this.targets.set(t.id, t);
   }
@@ -206,8 +238,8 @@ export class App {
     const isStar = o.type === "starobj";
     this.targets.set(o.id, {
       id: o.id, name: o.name, kind: isStar ? "star" : "cosmic", ref: o, navRadius: 0,
-      minAlt: isStar ? 2e-4 * LY : o.radiusLy * LY * 0.03,
-      defaultDist: isStar ? 0.03 * LY : o.radiusLy * LY * 3.0,
+      minAlt: isStar ? 2e-4 * LY : (o.minLy ?? o.radiusLy * 0.03) * LY,
+      defaultDist: isStar ? 0.03 * LY : (o.viewLy ?? o.radiusLy * 3.0) * LY,
       posKm: (out) => (out.set(km), out),
     });
   }
@@ -230,12 +262,15 @@ export class App {
       if (!opts.silent) try { history.replaceState(null, "", "#" + encodeURIComponent(t.id)); } catch { /* file:// */ }
       return;
     }
-    this.system.highlight = t.kind === "body" ? t.ref : null;
+    this.system.highlight = t.kind === "body" && t.ref.sys === this.system ? t.ref : null;
+    for (const sys of this.starSystems.systems) sys.highlight = t.kind === "body" && t.ref.sys === sys ? t.ref : null;
     // A black hole is best met from just above its disc. Arriving from elsewhere, come in on
     // that view; once you are there, "go there" keeps the angle you chose.
     if (t.kind === "blackhole" && !opts.dir && !(t.ref.dRs < 400)) opts = { ...opts, dir: t.ref.viewDir };
     // Likewise a pair of colliding bubbles is best met side-on.
     else if (t.kind === "cosmic" && t.ref.viewDir && !opts.dir && this.nav.target !== t) opts = { ...opts, dir: t.ref.viewDir };
+    // And a star system from above its orbits, at a slant.
+    else if (t.kind === "system" && !opts.dir && this.nav.target !== t) opts = { ...opts, dir: t.ref.viewDir };
     // A body is only built when it first comes into view, and until then it reports a cautious
     // minimum altitude (hundreds of km for Earth). When a specific distance is asked for, such
     // as a place on its surface, build it now so the camera is held to the real limit instead.
@@ -299,6 +334,10 @@ export class App {
       const b = this.system.pick(x, y);
       if (b) return this.focus(b.id);
     }
+    for (const sys of this.starSystems.active) {
+      const b = sys.localFade >= 0.05 ? sys.pick(x, y) : null;
+      if (b) return this.focus(b.id);
+    }
     // things in the sky, pickable from anywhere
     const hole = this.blackholes.pick(x, y);
     if (hole) return this.focus(hole);
@@ -306,6 +345,8 @@ export class App {
     if (pulsar) return this.focus(pulsar.id);
     const poi = this.pois.visible ? this.pois.pick(x, y) : null;
     if (poi) return this.focus(poi.id);
+    const odd = this.oddities.pick(x, y);
+    if (odd) return this.focus(odd.id);
     const bubble = this.multiverse?.pick(x, y);
     if (bubble) this.focus(bubble);
   }
@@ -328,11 +369,20 @@ export class App {
     for (const b of this.system.bodies) {
       b.label = this.labels.add({ text: b.name, kind: b.type === "star" ? "sun" : b.type, priority: prio[b.type] ?? 5, onClick: () => this.focus(b.id) });
     }
+    for (const sys of this.starSystems.systems) {
+      for (const b of sys.shown) b.label = this.labels.add({ text: b.name, kind: b.type === "star" ? "sun" : b.type, priority: (prio[b.type] ?? 5) + 0.5, onClick: () => this.focus(b.id) });
+      for (const b of sys.rulers) b.label = this.labels.add({ text: b.name, kind: "caption", priority: 4.8 });
+      // one name for the whole system, for when it is a point among the stars
+      sys.label = this.labels.add({ text: sys.name, kind: "system", priority: 8, onClick: () => this.focus("system:" + sys.id) });
+    }
     this.cosmicLabels = this.deepsky.objects.map((o) => ({
       o, item: this.labels.add({ text: o.name, kind: o.type === "galaxy" ? "galaxy" : "cluster", priority: 6 + o.tier, onClick: () => this.focus(o.id) }),
     }));
     this.poiLabels = this.pois.objects.map((o) => ({
       o, item: this.labels.add({ text: o.name, kind: o.kind === "open" || o.kind === "globular" ? "cluster" : "nebula", priority: 7 + o.tier, onClick: () => this.focus(o.id) }),
+    }));
+    this.oddityLabels = this.oddities.objects.map((o) => ({
+      o, item: this.labels.add({ text: o.name, kind: o.section === "far" ? "galaxy" : "nebula", priority: 6.2, onClick: () => this.focus(o.id) }),
     }));
     this.pulsarLabels = this.pulsars.objects.map((o) => ({
       o, item: this.labels.add({ text: o.name, kind: "pulsar", priority: 6.5 + o.tier, onClick: () => this.focus(o.id) }),
@@ -343,12 +393,18 @@ export class App {
     }
     for (const o of this.multiverse?.objects ?? []) o.item = this.labels.add({ text: o.label, kind: "bubble", priority: 5.5, onClick: () => this.focus(o.id) });
     for (const c of this.multiverse?.captions ?? []) c.item = this.labels.add({ text: c.text, kind: "caption", priority: c.radius ? 5 : 4.5 });
+    for (const c of this.reach.captions) c.item = this.labels.add({ text: c.text, kind: "caption", priority: 4.6 });
     this.starLabels = [];
     this.conLabels = [];
   }
 
   _onStarsLoaded() {
+    // Stars that are shown in full as systems replace their catalogue entries. Their catalogue
+    // names (and old links to them) now lead to the star itself.
+    const taken = this.starSystems.claim(this.stars);
     for (const s of this.stars.named) {
+      const body = taken.get(s);
+      if (body) { this.targets.set(s.id, this.targets.get(body.id)); continue; }
       this._addCosmicTarget({ ...s, radiusLy: 0 });
       this.starLabels.push({ s, item: this.labels.add({ text: s.name, kind: "star", priority: 9, onClick: () => this.focus(s.id) }), mag: 99 });
     }
@@ -357,6 +413,19 @@ export class App {
     }
     this.activeStars = [];
     this.ui.onCatalogReady();
+  }
+
+  /** Is a point on screen covered by the disc of a body? (For names of things in the sky behind it.) */
+  _behindBody(x, y) {
+    for (const sys of this._allSystems ??= [this.system, ...this.starSystems.systems]) {
+      if (!sys.active) continue;
+      for (const b of sys.bodies) {
+        if (b.pxR < 6 || !b.screen.inFront) continue;
+        const dx = x - b.screen.x, dy = y - b.screen.y;
+        if (dx * dx + dy * dy < b.pxR * b.pxR) return true;
+      }
+    }
+    return false;
   }
 
   _project(x, y, z, out) {
@@ -381,6 +450,30 @@ export class App {
       it.alpha = b.screen.inFront ? b.labelAlpha : 0;
       if (b === sel) it.alpha = b.screen.inFront && b.pxR < 260 ? Math.max(it.alpha, sys.localFade) : it.alpha;
     }
+    // other star systems: their own stars and planets while you are there, one name from afar
+    const starFade = (s.starNames ? 1 : 0) * logstep(0.08, 1.2, dSun) * (1 - logstep(400, 4000, this.nav.dist / LY));
+    for (const far of this.starSystems.systems) {
+      for (const b of far.shown) {
+        const it = b.label;
+        it.x = b.screen.x; it.y = b.screen.y; it.offset = b.pxR;
+        it.alpha = b.screen.inFront ? b.labelAlpha : 0;
+        if (b === sel && b.screen.inFront && b.pxR < 260) it.alpha = Math.max(it.alpha, far.localFade);
+      }
+      for (const b of far.rulers) {
+        const it = b.label;
+        it.x = b.screen.x; it.y = b.screen.y; it.offset = 2;
+        it.alpha = b.screen.inFront ? b.labelAlpha * 0.9 : 0;
+      }
+      const it = far.label;
+      let a = far.appMag < 4.2 ? starFade * (1 - smoothstep(2.6, 4.2, far.appMag) * 0.6) : 0;
+      if (this.selected?.system === far) a = Math.max(a, 0.9);
+      a *= 1 - far.near;
+      if (a < 0.02) { it.alpha = 0; continue; }
+      const p = this._project(far.ly[0] - cam[0], far.ly[1] - cam[1], far.ly[2] - cam[2], _p);
+      it.x = p.x; it.y = p.y; it.offset = 4;
+      it.priority = 8 + Math.max(0, far.appMag) * 0.2;
+      it.alpha = p.inFront && !this._behindBody(p.x, p.y) ? a : 0;
+    }
     // far from home the Sun's label is where "we" are
     const sun = sys.sun;
     this.labels.setText(sun.label, dSun > 200 ? "Sun · you are here" : "Sun");
@@ -388,7 +481,7 @@ export class App {
 
     // named stars: the brightest as seen from wherever the camera is
     if (this.starLabels.length) {
-      const fade = (s.starNames ? 1 : 0) * logstep(0.08, 1.2, dSun) * (1 - logstep(400, 4000, this.nav.dist / LY));
+      const fade = starFade;
       if (this.frames % 20 === 0 || !this.activeStars.length) {
         for (const e of this.starLabels) e.mag = this.stars.apparentMag(e.s, cam);
         const sorted = [...this.starLabels].sort((a, b) => a.mag - b.mag);
@@ -401,7 +494,7 @@ export class App {
         const p = this._project(e.s.ly[0] - cam[0], e.s.ly[1] - cam[1], e.s.ly[2] - cam[2], _p);
         e.item.x = p.x; e.item.y = p.y; e.item.offset = 4;
         e.item.priority = 8 + Math.max(0, e.mag) * 0.2;
-        e.item.alpha = p.inFront ? (e.s === sel ? Math.max(fade, 0.9) : fade * (1 - smoothstep(2.6, 4.2, e.mag) * 0.6)) : 0;
+        e.item.alpha = p.inFront && !this._behindBody(p.x, p.y) ? (e.s === sel ? Math.max(fade, 0.9) : fade * (1 - smoothstep(2.6, 4.2, e.mag) * 0.6)) : 0;
       }
     }
     // notable satellites (labels follow their live positions)
@@ -457,7 +550,7 @@ export class App {
       const s2 = o.onScreen;
       let a = poiLayer * (s2 ? smoothstep(2, 6, s2.px) * (1 - smoothstep(v.height * 0.4, v.height * 0.9, s2.px)) : 0);
       if (o === sel) a = Math.max(a, poiLayer);
-      item.alpha = s2?.inFront ? a : 0;
+      item.alpha = s2?.inFront && !(s2.px < 60 && this._behindBody(s2.x, s2.y)) ? a : 0;
       if (item.alpha > 0.02) { item.x = s2.x; item.y = s2.y; item.offset = Math.min(s2.px, 36); }
     }
 
@@ -468,8 +561,19 @@ export class App {
       let a = pulsarLayer * (s2?.inFront ? 1 : 0);
       if (o === sel) a = Math.max(a, pulsarLayer);
       else a *= o.tier === 0 ? 0.95 : 0.7;
-      item.alpha = s2?.inFront ? a : 0;
+      if (o.system) a *= 1 - o.system.near;      // its planets' system is on screen under its own names
+      item.alpha = s2?.inFront && !this._behindBody(s2.x, s2.y) ? a : 0;
       if (item.alpha > 0.02) { item.x = s2.x; item.y = s2.y; item.offset = Math.min(s2.px, 24); }
+    }
+
+    // remnants, streams and strange galaxies: named while they are a sensible size on screen,
+    // or marked by a small dot when they are too far to show at all
+    for (const { o, item } of this.oddityLabels) {
+      const s2 = o.onScreen;
+      let a = o.labelAlpha;
+      if (o === sel && s2.inFront && s2.px < v.height) a = Math.max(a, 0.9);
+      item.alpha = a > 0.02 && !(s2.px < 60 && this._behindBody(s2.x, s2.y)) ? a : 0;
+      if (item.alpha > 0.02) { item.x = s2.x; item.y = s2.y; item.offset = Math.min(s2.px, 40); }
     }
 
     // black holes and the stars that orbit them (out of the way when a planet fills the view:
@@ -484,6 +588,12 @@ export class App {
         a.label.alpha = a === sel && a.onScreen.inFront && a.px < 140 ? Math.max(a.labelAlpha, 0.9) : a.labelAlpha;
         if (a.label.alpha > 0.02) { a.label.x = a.onScreen.x; a.label.y = a.onScreen.y; a.label.offset = Math.min(a.px, 60) + 3; }
       }
+    }
+
+    // the heliosphere's two surfaces and the radio bubble
+    for (const c of this.reach.captions) {
+      this.labels.setText(c.item, c.text);
+      c.item.x = c.x; c.item.y = c.y; c.item.offset = 2; c.item.alpha = c.alpha;
     }
 
     // past the horizon: captions on the shells of our bubble, and the named bubbles
@@ -551,6 +661,7 @@ export class App {
   async start() {
     // Where to begin: a shared link, else Earth, seen from the daylight side.
     this.system.update(this.clock.jd);
+    this.starSystems.update(this.clock.jd);
     let id = "earth";
     try { const h = decodeURIComponent(location.hash.slice(1)); if (this.targets.has(h)) id = h; } catch { /* malformed hash */ }
     const t = this.targets.get(id);
@@ -583,17 +694,26 @@ export class App {
     const simDays = this.clock.advance(dt);
     const jd = this.clock.jd;
     this.system.update(jd);
+    this.starSystems.update(jd);
     this.tour.update(dt);
     this.nav.update(dt, simDays);
 
     // cameras: same orientation, each at the origin of its own scene
     const v = this.view;
     v.camQuatInv.copy(this.nav.camQuat).invert();
+    this.starSystems.locate(v);
     let nearest = Infinity;
     const cp = this.nav.camPos;
     for (const b of this.system.bodies) {
       const d = Math.hypot(b.pos[0] - cp[0], b.pos[1] - cp[1], b.pos[2] - cp[2]) - b.radius;
       if (d < nearest) nearest = d;
+    }
+    for (const sys of this.starSystems.active) {
+      const c = sys.cam;
+      for (const b of sys.shown) {
+        const d = Math.hypot(b.pos[0] - c[0], b.pos[1] - c[1], b.pos[2] - c[2]) - b.radius;
+        if (d < nearest) nearest = d;
+      }
     }
     this.camLocal.near = Math.min(1e5, Math.max(1e-4, nearest * 0.3));
     this.camLocal.updateProjectionMatrix();
@@ -609,13 +729,26 @@ export class App {
     // declutter far-field lines when a body dominates the view
     let maxPx = 0;
     for (const b of this.system.bodies) if (b.pxR > maxPx) maxPx = b.pxR;
-    this.maxBodyPx = this.system.localFade > 0.02 ? maxPx : 0;
     this.spacecraft.update(v, jd, this.system.localFade, smoothstep(45, 130, maxPx));
     const cam = this.camLy;
     cam[0] = cp[0] / LY; cam[1] = cp[1] / LY; cam[2] = cp[2] / LY;
-    this.stars.update(cam, this.blackholes.skyHold ?? 0);
+    // Deep in the galaxy the sky from home gives way to a model of the Milky Way seen from
+    // outside, which up close is a fog of giant blobs. Around anything you can visit there (a
+    // black hole, another star's system) the fog is held back and the familiar sky kept instead.
+    let held = Math.max(this.blackholes.skyHold ?? 0, this.starSystems.hold, this.oddities.hold);
+    for (const o of this.pulsars.objects) if (o.onScreen?.px > 12) held = Math.max(held, smoothstep(12, 60, o.onScreen.px) * (this.pulsars.layerAlpha ?? 0));
+    this.skyHeld = held;
+    this.stars.update(cam, held);
+    this.reach.update(v, this.system.sun.camRel, cam, jd, this.nav.dist / LY);
+    this.starSystems.place(v, now / 1000);
+    let shown = this.system.localFade;
+    for (const sys of this.starSystems.active) {
+      for (const b of sys.shown) if (b.pxR > maxPx) maxPx = b.pxR;
+      shown = Math.max(shown, sys.localFade);
+    }
+    this.maxBodyPx = shown > 0.02 ? maxPx : 0;
     const idle = !this.nav.inFlight && now - this.lastInput > 1500 && this.frames > 120;
-    this.deepsky.update(cam, idle, this.blackholes.fogDim ?? 0);
+    this.deepsky.update(cam, idle, Math.max(this.blackholes.fogDim ?? 0, this.skyHeld));
     if (this.multiverse) {
       const piv = this.nav.pivot;
       _pivotLy[0] = piv[0] / LY; _pivotLy[1] = piv[1] / LY; _pivotLy[2] = piv[2] / LY;
@@ -623,12 +756,14 @@ export class App {
     }
     this.pois.update(v, cam);
     this.pulsars.update(v, cam, dt);
+    this.oddities.update(v, cam, jd, this.nav.dist / LY);
     this.blackholes.update(v, this.nav, jd, dt, simDays);
     this._updateLabels();
     this.ui.update(dt);
 
-    // nothing in the local scene survives past a few tens of light-years
-    this.passLocal.enabled = this.system.dSun < 60 * LY;
+    // nothing of ours in the local scene survives past a few tens of light-years; another
+    // star system puts it back to work
+    this.passLocal.enabled = this.system.dSun < 60 * LY || this.starSystems.active.length > 0;
     this.passOverlay.enabled = this.blackholes.overlayOn;
     this.bloom.enabled = this.settings.bloom;
     this.renderer.info.reset();

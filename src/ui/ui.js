@@ -5,6 +5,8 @@ import { RATES } from "../core/clock.js";
 import { AU, LY, R_SUN, clamp, formatDistance, formatDistanceShort, niceScale } from "../core/units.js";
 import { TYPE_LABELS } from "../data/bodies.js";
 import { EARTH_PLACES } from "../data/places.js";
+import { ODDITY_SECTIONS } from "../data/oddities.js";
+import { SYSTEM_CREDIT } from "../data/systems.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
@@ -26,6 +28,7 @@ const LADDER_MIN = 0; // log10(km above the surface): the ruler starts at 1 km a
 const LAYERS = [
   ["showOrbits", "Orbits", "O"], ["showLabels", "Labels", "L"], ["showMarkers", "Position markers"],
   ["showAsteroids", "Asteroids"], ["showComets", "Comets"], ["showKuiper", "Kuiper belt"], ["showOort", "Oort cloud"],
+  ["heliosphere", "Heliosphere"], ["radioBubble", "Radio bubble"], ["oddities", "Remnants, streams & strange galaxies"],
   ["milkyWay", "Milky Way"], ["starNames", "Star names"], ["constellations", "Constellations", "K"],
   ["satellites", "Live satellites"], ["spacecraft", "Spacecraft & probes"], ["deepSky", "Nebulae & clusters"], ["pulsars", "Pulsars"], ["blackHoles", "Black holes"],
   ["liveEarth", "Today's Earth (live imagery)"],
@@ -60,12 +63,16 @@ export class UI {
   }
 
   // --------------------------------------------------------------------------- sidebar
-  _item(target, { color, sub, child, shape } = {}) {
+  /** A row of the object browser. `label` shows another name for the target; `extra` marks a
+   *  second row for a target that already has one (it is not the one highlighted or searched). */
+  _item(target, { color, sub, child, shape, label, extra } = {}) {
     const li = el("li", "nav-item" + (child ? " child" : ""));
-    li.innerHTML = `<span class="dot ${shape ?? ""}" style="--c:${color ?? "#89a"}"></span><span class="nm">${esc(target.name)}</span>${sub ? `<span class="sub">${esc(sub)}</span>` : ""}`;
+    li.innerHTML = `<span class="dot ${shape ?? ""}" style="--c:${color ?? "#89a"}"></span><span class="nm">${esc(label ?? target.name)}</span>${sub ? `<span class="sub">${esc(sub)}</span>` : ""}`;
     li.addEventListener("click", () => { this.app.focus(target.id); if (matchMedia("(max-width: 760px)").matches) document.body.classList.remove("nav-open"); });
-    this.items.set(target.id, li);
-    this.searchIndex.push({ target, text: target.name.toLowerCase(), sub: sub ?? "" });
+    if (!extra) {
+      this.items.set(target.id, li);
+      this.searchIndex.push({ target, text: target.name.toLowerCase(), sub: sub ?? "" });
+    }
     return li;
   }
 
@@ -81,12 +88,19 @@ export class UI {
 
   _buildSidebar() {
     const { system } = this.app, T = (id) => this.app.target(id);
-    const bodyItem = (b, child) => this._item(T(b.id), {
-      color: hex(b.color), child,
-      sub: b.type === "moon" ? "" : b.type === "star" ? "Star" : b.orbit ? `${NF.format(b.orbit.def.aAU ?? b.orbit.def.a?.[0] ?? 0)} AU` : "",
-      shape: b.type === "asteroid" ? "rock" : b.type === "comet" ? "comet" : "",
-    });
-    const byType = (t) => system.bodies.filter((b) => b.type === t);
+    // a visitor on an unbound path has no orbit size to show: give the year it passed the Sun
+    const passed = (b) => `passed ${new Date((b.orbit.def.tp - 2440587.5) * 86400000).getUTCFullYear()}`;
+    const bodyItem = (b, child) => {
+      const li = this._item(T(b.id), {
+        color: hex(b.color), child,
+        sub: b.type === "moon" ? "" : b.type === "star" ? "Star" : b.orbit?.open ? passed(b) : b.orbit ? `${NF.format(b.orbit.def.aAU ?? b.orbit.def.a?.[0] ?? 0)} AU` : "",
+        shape: b.type === "asteroid" ? "rock" : b.type === "comet" ? "comet" : "",
+      });
+      for (const alias of b.def.aliases ?? []) this.searchIndex.push({ target: T(b.id), text: alias.toLowerCase(), sub: "" });
+      return li;
+    };
+    const visitors = system.bodies.filter((b) => b.def.group === "interstellar");
+    const byType = (t) => system.bodies.filter((b) => b.type === t && !visitors.includes(b));
 
     let ul = this._section("Planets");
     ul.appendChild(bodyItem(system.sun));
@@ -104,10 +118,56 @@ export class UI {
     ul.appendChild(note);
     for (const p of EARTH_PLACES) ul.appendChild(this._item(T("earth:" + p.name), { color: "#6fd3ff", shape: "ring", sub: p.blurb ?? "" }));
 
-    ul = this._section("Asteroids", "collapsed");
-    for (const p of byType("asteroid")) ul.appendChild(bodyItem(p));
+    ul = this._section("Asteroids & small worlds", "collapsed");
+    for (const p of byType("asteroid")) {
+      ul.appendChild(bodyItem(p));
+      for (const m of p.children) ul.appendChild(bodyItem(m, true));
+    }
     ul = this._section("Comets", "collapsed");
     for (const p of byType("comet")) ul.appendChild(bodyItem(p));
+    ul = this._section("Interstellar visitors", "collapsed");
+    ul.appendChild(el("li", "nav-note", "Bodies from other stars, passing through once on paths the Sun cannot close."));
+    for (const p of visitors) ul.appendChild(bodyItem(p));
+
+    // Other star systems: one row each, opening to its stars and planets when it is chosen.
+    this.systemRows = new Map();
+    const systemRows = (list, group) => {
+      for (const sys of this.app.starSystems.systems) {
+        if ((sys.def.group ?? "") !== group) continue;
+        list.appendChild(this._item(T("system:" + sys.id), { color: hex(sys.color), shape: "ring", sub: `${NF.format(sys.distLy)} ly` }));
+        const rows = sys.shown.map((b) => {
+          const li = this._item(T(b.id), { color: hex(b.color), child: true, sub: b.type === "star" ? b.def.typeLabel.split(" · ")[0] : "" });
+          li.hidden = true;
+          // other names it goes by are searchable too
+          for (const alias of b.def.aliases ?? []) this.searchIndex.push({ target: T(b.id), text: alias.toLowerCase(), sub: "" });
+          return list.appendChild(li);
+        });
+        this.systemRows.set(sys, rows);
+      }
+    };
+    const css3 = (c) => `rgb(${c.map((v) => Math.round(clamp(v, 0, 1) * 255)).join(",")})`;
+    const oddityRows = (list, section) => {
+      for (const o of this.app.oddities.objects) if (o.section === section) list.appendChild(this._item(T(o.id), { color: css3(o.color), shape: "ring", sub: formatDistanceShort(o.stats.distance * LY) }));
+    };
+    ul = this._section("Other star systems");
+    ul.appendChild(el("li", "nav-note", "Real stars with their measured companions, planets and orbits. Planet surfaces are artist's impressions."));
+    systemRows(ul, "");
+    ul = this._section("Planet nurseries", "collapsed");
+    ul.appendChild(el("li", "nav-note", "Young stars still wearing the discs their planets are forming from."));
+    systemRows(ul, "nurseries");
+    for (const [key, title] of ODDITY_SECTIONS) {
+      ul = this._section(title, "collapsed");
+      if (key === "stars") {
+        ul.appendChild(el("li", "nav-note", "Stars near the ends of their lives, and what they leave behind. Around the giants, rings mark the orbits of our own planets for scale."));
+        systemRows(ul, "giants");
+        const magnetar = this.app.pulsars.objects.find((p) => p.kind === "magnetar");
+        if (magnetar) {
+          ul.appendChild(this._item(T(magnetar.id), { color: css3(magnetar.color), shape: "pulsar", sub: formatDistanceShort(magnetar.dist * LY), extra: true }));
+          this.searchIndex.push({ target: T(magnetar.id), text: "magnetar", sub: "" });
+        }
+      } else if (key === "galaxy") ul.appendChild(el("li", "nav-note", "Structures on the scale of the galaxy. The streams and bubbles are sketched from maps and models: each one's panel says how."));
+      oddityRows(ul, key);
+    }
 
     ul = this._section("Beyond");
     for (const p of this.app.places) {
@@ -178,7 +238,8 @@ export class UI {
     const css = (c) => `rgb(${c.map((v) => Math.round(clamp(v, 0, 1) * 255)).join(",")})`;
     for (const name of STAR_PICKS) {
       const s = stars.byName.get(name.toLowerCase());
-      if (s) this.starList.appendChild(this._item(this.app.target(s.id), { color: css(s.color), sub: s.distanceLy ? `${NF.format(s.distanceLy)} ly` : "" }));
+      // a star that is shown in full as a system keeps its row here, leading to the star itself
+      if (s) this.starList.appendChild(this._item(this.app.target(s.id), { color: css(s.color), sub: s.distanceLy ? `${NF.format(s.distanceLy)} ly` : "", label: s.name, extra: !!s.claimedBy }));
     }
     for (const s of stars.named) {
       if (this.items.has(s.id)) continue;
@@ -193,7 +254,7 @@ export class UI {
     $("menu-btn").addEventListener("click", () => document.body.classList.toggle("nav-open"));
     $("tour-btn").addEventListener("click", () => (app.tour.active ? app.tour.stop() : app.tour.start()));
     $("random-btn").addEventListener("click", () => {
-      const pool = app.system.bodies.filter((b) => b !== app.selected?.ref);
+      const pool = [...app.system.bodies, ...app.starSystems.bodies].filter((b) => b !== app.selected?.ref);
       app.focus(pool[Math.floor(Math.random() * pool.length)].id);
     });
     $("home-btn").addEventListener("click", () => this.resetView());
@@ -225,20 +286,20 @@ export class UI {
       list.classList.toggle("open", results.length > 0);
     };
     const pick = (r) => { this.app.focus(r.target.id); input.value = ""; results = []; render(); input.blur(); };
-    const kindOf = (t) => (t.kind === "body" ? TYPE_LABELS[t.ref.type] : t.kind === "star" || t.kind === "bhstar" ? "Star" : t.kind === "blackhole" ? "Black hole" : t.kind === "satellite" ? "Satellite" : t.kind === "craft" ? "Spacecraft" : t.kind === "earthplace" ? "On Earth" : t.kind === "place" ? (t.ref.theory ? "Theory" : "Region") : t.ref.type === "bubble" ? "Theory" : t.ref.type === "poi" ? t.ref.stats.kind : t.ref.type === "pulsar" ? t.ref.stats.kind : t.ref.type === "galaxy" ? "Galaxy" : "Cluster");
+    const kindOf = (t) => (t.kind === "body" ? (t.ref.def.typeLabel?.split(" · ")[0] ?? TYPE_LABELS[t.ref.type]) : t.kind === "system" ? "Star system" : t.kind === "star" || t.kind === "bhstar" ? "Star" : t.kind === "blackhole" ? "Black hole" : t.kind === "satellite" ? "Satellite" : t.kind === "craft" ? "Spacecraft" : t.kind === "earthplace" ? "On Earth" : t.kind === "place" ? (t.ref.theory ? "Theory" : "Region") : t.ref.type === "bubble" ? "Theory" : t.ref.type === "poi" || t.ref.type === "oddity" ? t.ref.stats.kind : t.ref.type === "pulsar" ? t.ref.stats.kind : t.ref.type === "galaxy" ? "Galaxy" : "Cluster");
     input.addEventListener("input", () => {
       const q = input.value.trim().toLowerCase();
       cursor = 0;
       if (!q) { results = []; return render(); }
-      const hits = [];
+      const hits = new Map();   // one result per destination, however many of its names match
       for (const e of this.searchIndex) {
         const i = e.text.indexOf(q);
         if (i < 0) continue;
         // prefix matches first, then bodies before stars before the rest
-        const rank = (i === 0 ? 0 : 10) + (e.target.kind === "body" ? 0 : e.target.kind === "place" ? 1 : e.target.kind === "cosmic" ? 2 : 3) + e.text.length * 0.01;
-        hits.push({ target: e.target, kind: kindOf(e.target), rank });
+        const rank = (i === 0 ? 0 : 10) + (e.target.kind === "body" ? 0 : e.target.kind === "place" || e.target.kind === "system" ? 1 : e.target.kind === "cosmic" ? 2 : 3) + e.text.length * 0.01;
+        if (!(hits.get(e.target)?.rank <= rank)) hits.set(e.target, { target: e.target, kind: kindOf(e.target), rank });
       }
-      results = hits.sort((a, b) => a.rank - b.rank).slice(0, 10);
+      results = [...hits.values()].sort((a, b) => a.rank - b.rank).slice(0, 10);
       render();
     });
     input.addEventListener("keydown", (e) => {
@@ -258,6 +319,7 @@ export class UI {
 
   showInfo(t) {
     for (const li of this.items.values()) li.classList.remove("active");
+    for (const [sys, rows] of this.systemRows) for (const row of rows) row.hidden = t.system !== sys;
     const li = this.items.get(t.id);
     if (li) {
       li.classList.add("active");
@@ -270,7 +332,10 @@ export class UI {
 
     if (t.kind === "body") {
       const b = t.ref;
-      type = TYPE_LABELS[b.type] + (b.parent && b.type === "moon" ? ` of ${b.parent.name}` : "");
+      type = b.def.typeLabel ?? TYPE_LABELS[b.type] + (b.parent && b.type === "moon" ? ` of ${b.parent.name}` : "");
+      // bodies of other systems list their own figures; `note` says what is measured and what is drawn
+      for (const [label, value, wide] of info.rows ?? []) stat(label, value, wide);
+      if (info.note) credit = info.note;
       stat("Mass", info.mass); stat("Diameter", info.diameter);
       stat("Day length", info.dayLength); stat("Year length", info.yearLength);
       stat("Surface temp", info.surfaceTemp); stat("Known moons", info.numMoons);
@@ -279,6 +344,11 @@ export class UI {
       stat("Age", info.age);
       stat("Composition", info.composition, true); stat("Discovered by", info.discoveredBy, true);
       if (b.def.tiles && this.app.settings.streaming) credit = `Streaming imagery: ${b.def.tiles.credit}. Zoom in for more detail.`;
+      else if (!credit && b.def.surface?.procedural && !b.def.tex) credit = "Surface: generated to match its measured size, shape and colour. No map of it is included here.";
+    } else if (t.kind === "system") {
+      type = `Star system · ${NF.format(t.ref.distLy)} light-years away`;
+      for (const [label, value, wide] of info.rows ?? []) stat(label, value, wide);
+      credit = SYSTEM_CREDIT;
     } else if (t.kind === "craft") {
       const rec = t.ref;
       type = "Spacecraft · live position";
@@ -340,7 +410,9 @@ export class UI {
     } else {
       const o = t.ref;
       type = o.stats.kind.replace(/^./, (c) => c.toUpperCase());
-      stat("Distance", formatDistance(o.stats.distance * LY)); stat("Diameter", formatDistance(o.stats.diameter * LY));
+      stat("Distance", formatDistance(o.stats.distance * LY)); stat(o.type === "oddity" ? "Size" : "Diameter", formatDistance(o.stats.diameter * LY));
+      for (const [label, value, wide] of o.rows ?? []) stat(label, value, wide);
+      if (o.note) credit = o.note;
     }
 
     $("info-name").textContent = t.name;
@@ -392,6 +464,14 @@ export class UI {
       return;
     }
     if (t.kind !== "body") { $("info-live").innerHTML = ""; return; }
+    if (!t.ref.sys.home) {
+      // in another system: how far it is right now from each of its suns (or, for a star, its companions)
+      const b = t.ref, far = b.sys, rows = [];
+      const others = b.type === "star" || far.stars.length <= 2 ? far.stars.filter((o) => o !== b) : [b.lightStar];
+      for (const o of others) rows.push([`Distance from ${o.name}`, formatDistance(Math.hypot(o.pos[0] - b.pos[0], o.pos[1] - b.pos[1], o.pos[2] - b.pos[2]))]);
+      $("info-live").innerHTML = rows.map(([k, v]) => `<div><label>${esc(k)}</label><b>${esc(v)}</b></div>`).join("");
+      return;
+    }
     const b = t.ref, sys = this.app.system, rows = [];
     if (b.type !== "star") rows.push(["Distance from Sun", formatDistance(b.sunDist)]);
     const earth = sys.byId.earth;
@@ -560,7 +640,9 @@ export class UI {
     const crumbs = ["Solar System", "Stellar neighbourhood", "Milky Way", "Local Group", "Virgo Supercluster", "Laniakea", "Observable Universe", "Beyond the horizon · theory", "Our bubble universe · theory", "Multiverse · theory"];
     // the last three only with the multiverse layer on: without it the camera stops short of them
     const level = ly < 2 ? 0 : ly < 3000 ? 1 : ly < 6e5 ? 2 : ly < 2e7 ? 3 : ly < 4e8 ? 4 : ly < 4e9 ? 5 : ly < 1.8e11 || !app.multiverse ? 6 : ly < 6.5e11 ? 7 : ly < 3e12 && t.ref?.type !== "bubble" ? 8 : 9;
-    $("hud-context").textContent = crumbs[level];
+    // inside another star's system, say whose
+    const around = app.starSystems.around;
+    $("hud-context").textContent = around ? `${around.name} system` : crumbs[level];
 
     // scale bar: a round length that is about 110 px wide at the distance of what you're looking at
     // (the ground along the line of sight when over a surface, the pivot otherwise)
@@ -575,7 +657,10 @@ export class UI {
     const liveImg = b?.id === "earth" && app.settings.liveEarth && b.globeActive && b.globe?.hasTime;
     $("credits-imagery").textContent = liveImg
       ? `Imagery: NASA GIBS, VIIRS/NOAA-20${b.liveDate ? " · " + b.liveDate : ""}`
-      : b?.globeActive ? `Imagery: ${b.def.tiles.credit}` : "Textures: Solar System Scope, NASA";
+      : b?.globeActive ? `Imagery: ${b.def.tiles.credit}`
+        : b && !b.sys.home ? (b.type === "star" ? "Star: measured size and colour" : "Surface: artist's impression")
+          : b?.def.surface?.procedural && !b.def.tex ? (b.info.note?.includes("impression") ? "Surface: artist's impression" : "Surface: generated from measured size and colour")
+            : "Textures: Solar System Scope, NASA";
     if (this.debug) {
       const g = b?.globe?.stats;
       $("debug").textContent = `${app.fps.toFixed(0)} fps · ${app.renderer.info.render.calls} calls · ${(app.renderer.info.render.points / 1e3).toFixed(0)}k pts` + (g ? ` · tiles ${g.drawn}/${g.tiles} L${g.level} (${g.loading} loading)` : "") + ` · dist ${dist.toExponential(2)} km`;

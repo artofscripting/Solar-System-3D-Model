@@ -8,12 +8,12 @@ import * as THREE from "three";
 import { AU, DEG, J2000, LY, TAU, logstep, smoothstep } from "../core/units.js";
 import { BELT_FRAG, BELT_VERT, CLOUD_VERT } from "./shaders.js";
 
-const K_GAUSS = 0.01720209895; // rad/day for a = 1 AU
+export const K_GAUSS = 0.01720209895; // rad/day for a = 1 AU
 const rand = Math.random;
 const gauss = () => Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(TAU * rand());
 const rayleigh = (sigma) => sigma * Math.sqrt(-2 * Math.log(1 - rand()));
 
-function beltGeometry(count, sample) {
+export function beltGeometry(count, sample) {
   const A = new Float32Array(count * 3), B = new Float32Array(count * 3), seed = new Float32Array(count);
   for (let i = 0; i < count; i++) {
     const o = sample();

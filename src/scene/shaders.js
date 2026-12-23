@@ -124,6 +124,9 @@ uniform float uUvOffset;
 #endif
 uniform vec3 uProcBase;
 uniform float uSeed;
+uniform vec3 uProcAlt;      // second colour of a generated surface
+uniform vec4 uProc;         // per-style numbers (see the styles below)
+uniform vec3 uEmit;         // light the surface gives off itself
 
 uniform mat3 uBodyRot;      // body frame -> world
 uniform vec3 uOblate;       // (1, polar/equatorial, 1)
@@ -131,6 +134,13 @@ uniform vec3 uSunDir;       // world, unit, body -> Sun
 uniform float uSunDist;     // km
 uniform float uSunRadius;   // km
 uniform float uSunGain;
+uniform vec3 uSunColor;     // white for the Sun; the star's own colour elsewhere
+#ifdef USE_SUN2
+  uniform vec3 uSun2Dir;    // a second star in the sky: direction, distance, size, and its light
+  uniform float uSun2Dist;
+  uniform float uSun2Radius;
+  uniform vec3 uSun2Color;
+#endif
 uniform vec3 uCenter;       // body centre, camera-relative, km
 uniform float uRadius;
 uniform float uLS;          // 0 = Lambert, 1 = Lommel-Seeliger (airless, dusty surfaces)
@@ -171,18 +181,35 @@ uniform float uTime;        // days
   uniform vec3 uUmbraTint;
 #endif
 
-// Fraction of the Sun's disc hidden by a sphere, seen from P: gives umbra and penumbra.
-float sunCoverage(vec3 P, vec3 L, vec4 occ) {
+// Fraction of a star's disc (angular radius aS) hidden by a sphere, seen from P: gives umbra
+// and penumbra.
+float sunCoverage(vec3 P, vec3 L, vec4 occ, float aS) {
   vec3 oc = occ.xyz - P;
   float t = dot(oc, L);
   if (t <= 0.0) return 0.0;
   float d = length(oc - L * t);
-  float aS = uSunRadius / uSunDist;
   float aO = occ.w / t;
   float sep = d / t;
   float f = 1.0 - smoothstep(abs(aO - aS), aO + aS, sep);
   return f * min(1.0, (aO * aO) / (aS * aS));
 }
+
+#if defined(USE_PROCEDURAL) && PROC_STYLE == 4
+// Soft-edged craters at one size: 1 on level ground, darker in the bowls, brighter on the rims.
+float craterField(vec3 unit, float scale, float seed) {
+  vec3 cp = unit * scale + seed * 3.1;
+  vec3 ci = floor(cp - 0.5);            // the 8 cells whose feature points can reach this sample
+  float c = 1.0;
+  for (int k = 0; k < 8; k++) {
+    vec3 cell = ci + vec3(float(k & 1), float((k >> 1) & 1), float((k >> 2) & 1));
+    vec3 h = hash33(cell);
+    float rad = 0.1 + 0.32 * h.z * h.z;
+    float dd = length(cp - (cell + 0.25 + 0.5 * h)) / rad;
+    c *= 1.0 - 0.3 * (1.0 - smoothstep(0.5, 1.0, dd)) + 0.22 * (1.0 - smoothstep(0.0, 0.25, abs(dd - 1.0)));
+  }
+  return c;
+}
+#endif
 
 void main() {
   ${LOGDEPTH_FRAG}
@@ -197,8 +224,50 @@ void main() {
 
   // ---- albedo
   vec2 guv = vGuv;
+  vec3 emit = vec3(0.0);
   #if defined(USE_TILE)
     vec3 albedo = texture2D(uTileMap, vUv * uTileUv.xy + uTileUv.zw).rgb * uTileTint;
+  #elif defined(USE_PROCEDURAL) && PROC_STYLE == 1
+    // Gas giant: cloud bands that follow latitude, sheared and stirred. uProc = bands from pole
+    // to pole, how much the turbulence breaks them up.
+    float warp = fbm(unit * vec3(2.2, 5.0, 2.2) + uSeed) - 0.47;
+    float lat = unit.y + 0.05 * warp;
+    float band = sin(lat * uProc.x * 3.14159 + 1.1 * warp + uSeed) + 0.35 * sin(lat * uProc.x * 7.3 + uSeed * 2.0);
+    float fine = fbm(vec3(unit.x * 3.0, lat * 34.0, unit.z * 3.0) + uSeed * 1.9);
+    // storms and festoons, stretched along the bands
+    float swirl = fbm(vec3(unit.x * 5.0, lat * 14.0, unit.z * 5.0) + vec3(warp * 2.0) + uSeed * 0.7) - 0.5;
+    vec3 albedo = mix(uProcBase, uProcAlt, smoothstep(-0.6, 0.6, band + swirl * uProc.y));
+    albedo *= (0.8 + 0.3 * fine) * (1.0 - 0.3 * smoothstep(0.6, 1.0, abs(unit.y)));
+    // its own heat, showing most where the cloud is thin
+    emit = uEmit * (0.5 + 0.7 * fine) * (0.55 + 0.45 * smoothstep(-0.3, 0.7, -band - swirl * uProc.y));
+  #elif defined(USE_PROCEDURAL) && PROC_STYLE == 2
+    // A world of ice: bright plains crossed by long darker fractures, as on Europa. Each
+    // fracture follows one of a dozen circles drawn at random round the globe.
+    float n1 = fbm(unit * 3.1 + uSeed), n2 = fbm(unit * 11.0 + uSeed * 2.3);
+    vec3 albedo = mix(uProcBase, uProcAlt, smoothstep(0.38, 0.7, n1) * 0.7) * (0.9 + 0.2 * n2);
+    float crack = 0.0;
+    for (int k = 0; k < 12; k++) {
+      vec3 h = hash33(vec3(float(k) * 7.31 + uSeed, uSeed * 3.7 + 1.0, float(k) * 1.93 + 2.0));
+      vec3 pole = normalize(h - 0.5 + 1e-3);
+      float d = abs(dot(unit, pole) - (h.x - 0.5) * 0.9 + 0.04 * (fbm(unit * 3.0 + float(k)) - 0.5));
+      crack = max(crack, (1.0 - smoothstep(0.0, 0.004 + 0.012 * h.y, d)) * (0.45 + 0.55 * h.z));
+    }
+    albedo = mix(albedo, uProcAlt * 0.5, crack * 0.75);
+  #elif defined(USE_PROCEDURAL) && PROC_STYLE == 3
+    // Locked to its star, which is always overhead at local +x: open water there, ice everywhere
+    // else (an "eyeball" world). uProc.x = how far round the thaw reaches, as a cosine.
+    float n = fbm(unit * 3.4 + uSeed) - 0.5, n2 = fbm(unit * 13.0 + uSeed * 1.7);
+    float thaw = smoothstep(uProc.x - 0.12, uProc.x + 0.12, unit.x + 0.35 * n);
+    vec3 albedo = mix(uProcAlt * (0.85 + 0.3 * n2), uProcBase * (0.8 + 0.4 * n2), thaw);
+    float cloud = smoothstep(0.45, 0.8, fbm(unit * 6.0 + uSeed * 3.3) + 0.35 * (unit.x - 0.6)) * thaw;
+    albedo = mix(albedo, vec3(0.92), cloud * 0.7);
+  #elif defined(USE_PROCEDURAL) && PROC_STYLE == 4
+    // Bare rock and dust in two tones, cratered at two sizes, with (if uEmit is set) molten rock
+    // glowing in the cracks. uProc.x = how far dust or weather has smoothed the craters away.
+    float n1 = fbm(unit * 2.3 + uSeed), n2 = fbm(unit * 8.0 + uSeed * 1.7), n3 = fbm(unit * 24.0 + uSeed * 3.0);
+    float pits = craterField(unit, 4.0, uSeed) * mix(1.0, craterField(unit, 11.0, uSeed + 7.0), 0.8);
+    vec3 albedo = mix(uProcBase, uProcAlt, smoothstep(0.3, 0.72, n1)) * (0.72 + 0.4 * n2) * (0.9 + 0.2 * n3) * mix(pits, 1.0, uProc.x);
+    emit = uEmit * pow(1.0 - abs(fbm(unit * 4.0 + uSeed * 5.0) - 0.5) * 2.0, 10.0);
   #elif defined(USE_PROCEDURAL)
     vec3 pp = unit * 2.6 + uSeed;
     float n1 = fbm(pp);
@@ -248,7 +317,7 @@ void main() {
   vec3 umbra = vec3(0.0);
   #if NUM_OCCLUDERS > 0
     for (int i = 0; i < NUM_OCCLUDERS; i++) {
-      float c = sunCoverage(vWorldPos, L, uOcc[i]);
+      float c = sunCoverage(vWorldPos, L, uOcc[i], uSunRadius / uSunDist);
       shadow *= 1.0 - c;
       umbra += uUmbraTint * c;
     }
@@ -266,7 +335,7 @@ void main() {
   #endif
 
   // ---- sunlight reaching the surface
-  vec3 sunColor = vec3(uSunGain);
+  vec3 sunColor = uSunColor * uSunGain;
   vec3 sky = vec3(0.0);
   #ifdef USE_ATMOSPHERE
     // Direct light reddens toward the terminator; the sky fills in a soft twilight.
@@ -284,7 +353,20 @@ void main() {
   diff *= pow(max(mu, 1e-3), uLimb);
 
   vec3 light = sunColor * diff * shadow + sky + umbra * max(mu0g, 0.0) * uSunGain;
-  vec3 color = albedo * light;
+  #ifdef USE_SUN2
+  {
+    // a second sun: the same reflectance and its own eclipses, added to the first
+    float m2 = dot(N, uSun2Dir);
+    float seeliger2 = m2 > 0.0 ? 2.0 * m2 / (m2 + mu + 1e-4) : 0.0;
+    float diff2 = mix(max(m2, 0.0), min(seeliger2, 1.6) * 0.72, uLS) * pow(max(mu, 1e-3), uLimb);
+    #if NUM_OCCLUDERS > 0
+      for (int i = 0; i < NUM_OCCLUDERS; i++) diff2 *= 1.0 - sunCoverage(vWorldPos, uSun2Dir, uOcc[i], uSun2Radius / uSun2Dist);
+    #endif
+    light += uSun2Color * diff2;
+  }
+  #endif
+  // a glowing ball is dimmer toward its edge, where the line of sight meets cooler, higher layers
+  vec3 color = albedo * light + emit * (0.35 + 0.65 * pow(max(mu, 0.0), 0.7));
 
   #ifdef USE_EARTH
     float lat = (guv.y - 0.5) * PI_;
@@ -372,6 +454,7 @@ uniform float uRadius;
 uniform float uTopR;
 uniform vec3 uSunDir;
 uniform float uSunGain;
+uniform vec3 uSunColor;    // the colour of the star's light (white for the Sun)
 uniform vec3 uBetaR;
 uniform vec3 uBetaM;
 uniform vec3 uBetaMExt;
@@ -451,7 +534,7 @@ void main() {
   float phaseM = 3.0 / (8.0 * PI_) * ((1.0 - g2) * (1.0 + cosT * cosT)) / ((2.0 + g2) * pow(1.0 + g2 - 2.0 * g * cosT, 1.5));
   // distances were measured in the stretched frame
   vec3 Lin = (uBetaR * phaseR * sumR + uBetaM * phaseM * sumM) / stretch;
-  gl_FragColor = vec4(Lin * uSunGain * PI_ * uMultiScatter, 1.0);
+  gl_FragColor = vec4(Lin * uSunColor * uSunGain * PI_ * uMultiScatter, 1.0);
 }
 `;
 
@@ -482,6 +565,9 @@ uniform sampler2D uMap;
 uniform mat3 uBodyRot;
 uniform float uTime;       // seconds, wall clock: the surface always simmers
 uniform float uIntensity;
+uniform vec3 uTint;        // colour relative to the Sun's (white for the Sun itself)
+uniform vec4 uGran;        // convection cells: large and small scale, contrast; and how much of the Sun's map of spots to keep
+uniform float uSpots;      // dark starspots, as cool active stars have: 0 none (the Sun's are in its map), 1 heavily spotted
 void main() {
   ${LOGDEPTH_FRAG}
   vec3 unit = normalize(vUnit);
@@ -489,18 +575,24 @@ void main() {
   vec3 V = normalize(-vWorldPos);
   float mu = max(dot(N, V), 0.0);
   vec3 tex = texture2D(uMap, vUv).rgb;
-  // boiling granulation at two scales, drifting slowly
+  // boiling granulation at two scales, drifting slowly (the Sun: 14, 55, contrast 1)
   float t = uTime * 0.03;
-  float g1 = fbm(unit * 14.0 + vec3(t, -t * 0.7, t * 0.4));
-  float g2 = fbm(unit * 55.0 + vec3(-t * 2.0, t * 1.6, t));
-  float gran = 0.72 + 0.42 * g1 + 0.22 * g2;
+  float g1 = fbm(unit * uGran.x + vec3(t, -t * 0.7, t * 0.4));
+  float g2 = fbm(unit * uGran.y + vec3(-t * 2.0, t * 1.6, t));
+  float gran = 1.0 + uGran.z * (0.42 * g1 + 0.22 * g2 - 0.28);
   // photosphere: mostly white-gold, keeping the texture's spots and faculae
   float lum = dot(tex, vec3(0.3, 0.55, 0.15));
-  vec3 base = mix(vec3(1.0, 0.86, 0.62), tex * 1.5, 0.45) * (0.55 + 0.85 * lum) * gran;
+  vec3 base = mix(vec3(1.0, 0.86, 0.62), tex * 1.5, uGran.w) * mix(1.0, 0.55 + 0.85 * lum, uGran.w / 0.45) * gran;
+  if (uSpots > 0.0) {
+    // spot groups with dark cores, turning with the star
+    float s = fbm(unit * 3.4 + vec3(5.7, 1.3, 9.1)) + 0.25 * fbm(unit * 11.0 + vec3(2.2, t * 0.3, 4.4));
+    float edge = 0.92 - 0.2 * uSpots;
+    base *= 1.0 - 0.45 * smoothstep(edge - 0.07, edge, s) - 0.3 * smoothstep(edge, edge + 0.05, s);
+  }
   // limb darkening, stronger in blue, so the edge reddens
   vec3 u = vec3(0.50, 0.66, 0.84);
   vec3 limb = 1.0 - u * (1.0 - pow(mu, 0.55));
-  gl_FragColor = vec4(base * limb * uIntensity, 1.0);
+  gl_FragColor = vec4(base * uTint * limb * uIntensity, 1.0);
 }
 `;
 
@@ -529,6 +621,7 @@ varying vec2 vP;
 uniform float uTime;
 uniform float uSizeRadii;   // quad half-width in solar radii
 uniform float uIntensity;
+uniform vec3 uTint;         // the star's colour relative to the Sun's
 void main() {
   ${LOGDEPTH_FRAG}
   vec2 p = vP * uSizeRadii;
@@ -540,7 +633,7 @@ void main() {
   float fall = pow(1.0 / max(r, 1.0), 2.4 + 1.6 * streamers);
   float inner = smoothstep(0.9, 1.02, r);
   float edge = 1.0 - smoothstep(uSizeRadii * 0.6, uSizeRadii, r);
-  vec3 col = mix(vec3(1.0, 0.72, 0.42), vec3(1.0, 0.93, 0.82), smoothstep(1.0, 2.5, r));
+  vec3 col = mix(vec3(1.0, 0.72, 0.42), vec3(1.0, 0.93, 0.82), smoothstep(1.0, 2.5, r)) * uTint;
   gl_FragColor = vec4(col * fall * inner * edge * uIntensity * (0.55 + 0.9 * streamers), 1.0);
 }
 `;
@@ -820,6 +913,52 @@ void main() {
   if (r2 > 1.0) discard;
   float f = (1.0 - r2);
   gl_FragColor = vec4(uColor * f * f * vAlpha, 1.0);
+}
+`;
+
+// ============================================================================= boundaries
+// A thin, see-through surface that marks a boundary in space (the edge of the Sun's wind, the
+// front of our radio signals): bright where the line of sight grazes it, nearly invisible face
+// on, so from inside it leaves the sky alone and from outside it reads as a bubble.
+export const SHELL_VERT = /* glsl */ `
+${LOGDEPTH_VERT_PARS}
+#ifdef HAS_THETA
+  attribute float theta;      // angle from the shell's nose, as a fraction of a half turn
+#endif
+varying vec3 vN;
+varying vec3 vW;
+varying float vTheta;
+void main() {
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vW = wp.xyz;
+  vN = mat3(modelMatrix) * normal;
+  #ifdef HAS_THETA
+    vTheta = theta;
+  #else
+    vTheta = 0.0;
+  #endif
+  gl_Position = projectionMatrix * viewMatrix * wp;
+  ${LOGDEPTH_VERT}
+}
+`;
+export const SHELL_FRAG = /* glsl */ `
+precision highp float;
+${LOGDEPTH_FRAG_PARS}
+varying vec3 vN;
+varying vec3 vW;
+varying float vTheta;
+uniform vec3 uColor;
+uniform float uOpacity;
+uniform vec2 uTail;           // where along the shell (theta) it fades out: an open tail of unknown length
+uniform float uBands;         // faint hoops round the axis, to show the shape
+uniform float uFill;          // glow seen face-on: next to nothing for a clean bubble, more for a lobe filled with hot gas
+void main() {
+  ${LOGDEPTH_FRAG}
+  float facing = abs(dot(normalize(vN), normalize(-vW)));
+  float rim = pow(1.0 - facing, 5.0);
+  float hoop = uBands > 0.0 ? 0.035 * smoothstep(0.985, 1.0, abs(sin(vTheta * 3.14159265 * uBands))) : 0.0;
+  float fade = 1.0 - smoothstep(uTail.x, uTail.y, vTheta);
+  gl_FragColor = vec4(uColor * (uFill + rim + hoop) * fade * uOpacity, 1.0);
 }
 `;
 

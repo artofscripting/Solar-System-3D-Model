@@ -6,7 +6,8 @@
 //     feels the same at every scale;
 //   * drag speed is tied to altitude near a surface, so the ground moves with the cursor;
 //   * "up" follows the scale: the planet's pole up close, the ecliptic pole across the solar
-//     system, the galactic pole beyond, re-levelling smoothly in between;
+//     system (or the pole of another star system's orbits when inside it), the galactic pole
+//     beyond, re-levelling smoothly in between;
 //   * near a surface the camera co-rotates with the body, so time-lapse doesn't smear the
 //     ground past you;
 //   * at galactic scales the pivot slides from the Sun to the galactic centre;
@@ -196,6 +197,11 @@ export class Navigator {
   _upFor(target, dist, out) {
     out.copy(Y_AXIS);
     const dLy = dist / LY;
+    // inside another star system, level with its own orbits and not with our ecliptic
+    if (target.frameUp) {
+      const ws = 1 - logstep(0.05, 2, dLy);
+      if (ws > 0) slerpVec(out, target.frameUp, ws, out);
+    }
     const wg = logstep(1500, 40000, dLy);
     if (wg > 0) slerpVec(out, GAL_N, wg, out);
     const pole = target.getPole?.(_c);

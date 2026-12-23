@@ -115,6 +115,16 @@ export function dirFromGalactic(lDeg, bDeg, out = new Float64Array(3)) {
   const l = lDeg * DEG, b = bDeg * DEG, cb = Math.cos(b);
   return mat3.apply(GAL_TO_THREE, [cb * Math.cos(l), cb * Math.sin(l), Math.sin(b)], out);
 }
+/**
+ * North, east and line-of-sight unit vectors (world frame) at a direction on the sky: the
+ * frame in which the orbits of things seen from here (binary stars, exoplanets) are measured.
+ */
+export function skyBasis(dir) {
+  const pole = mat3.apply(EQ_TO_THREE, [0, 0, 1]);
+  const E = v3.normalize(v3.cross(pole, dir));
+  const N = v3.cross(dir, E);
+  return { N, E, L: Float64Array.from(dir) };
+}
 
 // ----------------------------------------------------------------------------- time
 export const jdFromMs = (ms) => ms / 86400000 + 2440587.5;
@@ -139,39 +149,83 @@ export function solveKepler(M, e) {
   return E;
 }
 
+/** Solve the hyperbolic Kepler equation e sinh H - H = M (Newton's method from a safe start). */
+export function solveKeplerHyperbolic(M, e) {
+  let H = Math.asinh(M / e) || 0;
+  if (Math.abs(M) > 6 * e) H = Math.sign(M) * Math.log((2 * Math.abs(M)) / e + 1.8);
+  for (let k = 0; k < 40; k++) {
+    const d = (e * Math.sinh(H) - H - M) / (e * Math.cosh(H) - 1);
+    H -= d;
+    if (Math.abs(d) < 1e-13) break;
+  }
+  return H;
+}
+
+const GM_SUN = 1.32712440018e11; // km^3 / s^2
+
 /**
  * A Keplerian orbit about a parent body. Positions are in km, in the world frame, relative
  * to the parent.
  *
- * Two element sets are supported:
+ * Three element sets are supported:
  *   { kind: "planet", a, e, I, L, lp, ln }  JPL "approximate positions" form: each is
  *       [value at J2000, rate per Julian century]; a in AU, angles in degrees; L = mean
  *       longitude, lp = longitude of perihelion, ln = longitude of the ascending node.
  *   { kind: "kepler", a | aAU, e, i, node, argp, M, epoch, period }  fixed osculating
  *       elements: a in km (or aAU), angles in degrees, epoch as a Julian date, period in days.
- * Both are referred to the ecliptic and equinox of J2000.
+ *       An unbound path round the Sun (e > 1, an interstellar visitor) is given by its
+ *       perihelion instead: { qAU, e, i, node, argp, tp }, tp the Julian date it passed it.
+ *   { kind: "sky", ...as "kepler", dir }  an orbit measured from here, as for binary stars and
+ *       exoplanets: i is the tilt to the plane of the sky (90 = edge-on), node the position
+ *       angle of the ascending node (from north through east), and the line of sight counts
+ *       positive away from us, so a body is in front of its primary when its true anomaly plus
+ *       argp is 270 degrees. `dir` is the unit vector from here to the system. In place of M
+ *       and epoch it may give tp, the Julian date of periapsis.
+ * The first two are referred to the ecliptic and equinox of J2000.
  */
 export class Orbit {
   constructor(def) {
     this.def = def;
-    this.a = 0; // semi-major axis, km
+    this.a = 0; // semi-major axis, km (for an unbound path, the same length taken positive)
     this.b = 0; // semi-minor axis, km
     this.e = 0;
-    this.E = 0; // eccentric anomaly now
+    this.E = 0; // eccentric anomaly now (hyperbolic anomaly on an unbound path)
     this.P = new Float64Array(3); // unit vector to periapsis
     this.Q = new Float64Array(3); // unit vector 90 deg ahead in the orbital plane
     this.N = new Float64Array(3); // orbit normal (angular momentum direction)
     this.pos = new Float64Array(3);
     this.periodDays = 0;
-    if (def.kind === "kepler") {
-      this.a = def.aAU !== undefined ? def.aAU * AU : def.a;
+    this.open = false;            // true for a hyperbola: it comes once and leaves
+    if (def.kind === "kepler" || def.kind === "sky") {
       this.e = def.e;
-      this.b = this.a * Math.sqrt(1 - this.e * this.e);
-      this.periodDays = def.period;
-      this._basis(def.i * DEG, def.node * DEG, def.argp * DEG);
+      this.open = def.e > 1;
+      if (this.open) {
+        this.a = (def.qAU * AU) / (def.e - 1);
+        this.b = this.a * Math.sqrt(def.e * def.e - 1);
+        this.rate = Math.sqrt(GM_SUN / this.a ** 3) * 86400;   // mean motion, radians per day
+      } else {
+        this.a = def.aAU !== undefined ? def.aAU * AU : def.a;
+        this.b = this.a * Math.sqrt(1 - this.e * this.e);
+        this.periodDays = def.period;
+      }
+      if (def.kind === "sky") this._skyBasis(def.dir, def.i * DEG, def.node * DEG, def.argp * DEG);
+      else this._basis(def.i * DEG, def.node * DEG, def.argp * DEG);
     } else if (def.kind === "planet") {
       this.periodDays = (360 / def.L[1]) * 36525;
     }
+  }
+
+  /** Orbit axes from elements measured against the plane of the sky (see the class notes). */
+  _skyBasis(dir, i, node, argp) {
+    const { N, E, L } = skyBasis(dir);
+    const ci = Math.cos(i), si = Math.sin(i), cO = Math.cos(node), sO = Math.sin(node), cw = Math.cos(argp), sw = Math.sin(argp);
+    const A = cw * cO - sw * sO * ci, B = cw * sO + sw * cO * ci, C = sw * si;
+    const F = -sw * cO - cw * sO * ci, G = -sw * sO + cw * cO * ci, H = cw * si;
+    for (let k = 0; k < 3; k++) {
+      this.P[k] = A * N[k] + B * E[k] + C * L[k];
+      this.Q[k] = F * N[k] + G * E[k] + H * L[k];
+    }
+    v3.cross(this.P, this.Q, this.N);
   }
 
   _basis(i, node, argp) {
@@ -197,15 +251,19 @@ export class Orbit {
       const lp = at(def.lp), ln = at(def.ln);
       this._basis(at(def.I) * DEG, ln * DEG, (lp - ln) * DEG);
       M = (at(def.L) - lp) * DEG;
+    } else if (this.open) {
+      this.E = solveKeplerHyperbolic(this.rate * (jd - def.tp), this.e);
+      return this._place();
     } else {
-      M = (def.M + (360 / def.period) * (jd - def.epoch)) * DEG;
+      M = ((def.M ?? 0) + (360 / def.period) * (jd - (def.epoch ?? def.tp))) * DEG;
     }
     this.E = solveKepler(M, this.e);
     return this._place();
   }
 
   _place() {
-    const x = this.a * (Math.cos(this.E) - this.e), y = this.b * Math.sin(this.E);
+    const x = this.open ? this.a * (this.e - Math.cosh(this.E)) : this.a * (Math.cos(this.E) - this.e);
+    const y = this.b * (this.open ? Math.sinh(this.E) : Math.sin(this.E));
     const P = this.P, Q = this.Q, p = this.pos;
     p[0] = P[0] * x + Q[0] * y;
     p[1] = P[1] * x + Q[1] * y;
@@ -215,7 +273,7 @@ export class Orbit {
 
   /** Direction of travel (unnormalised), for comet tails. */
   velocityDir(out = new Float64Array(3)) {
-    const sx = -this.a * Math.sin(this.E), sy = this.b * Math.cos(this.E);
+    const sx = -this.a * (this.open ? Math.sinh(this.E) : Math.sin(this.E)), sy = this.b * (this.open ? Math.cosh(this.E) : Math.cos(this.E));
     for (let k = 0; k < 3; k++) out[k] = this.P[k] * sx + this.Q[k] * sy;
     return out;
   }

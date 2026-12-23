@@ -107,11 +107,14 @@ export class Pulsars {
         stats: { distance: o.dist, kind: PULSAR_KIND_LABEL[o.kind] || "pulsar" },
       };
       this.objects.push(obj);
-      this._buildBeams(obj, ly, vizRate(o.period));
+      // (a magnetar turns slowly enough to be shown at its true rate)
+      this._buildBeams(obj, ly, o.kind === "magnetar" ? TAU / o.period : vizRate(o.period));
     });
 
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    // positions are rewritten every frame relative to the camera (see update): thousands of
+    // light-years out, a single-precision position from the Sun is good only to a few AU
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
     geo.setAttribute("color", new THREE.BufferAttribute(color, 3));
     geo.setAttribute("size", new THREE.BufferAttribute(size, 1));
     geo.setAttribute("flash", new THREE.BufferAttribute(this.flashArr, 1).setUsage(THREE.DynamicDrawUsage));
@@ -195,8 +198,8 @@ export class Pulsars {
     const a = on * (1 - logstep(1.5e5, 1.2e6, dSun));
     this.uniforms.uOpacity.value = a * 0.85;
     this.points.visible = a > 0.003;
-    this.points.position.set(-camLy[0], -camLy[1], -camLy[2]);
     this.visible = this.points.visible;
+    const posAttr = this.points.geometry.attributes.position;
     this.layerAlpha = a;
     this.beamGroup.visible = on > 0 && this.visible;
 
@@ -204,6 +207,7 @@ export class Pulsars {
       const o = b.obj;
       const rx = o.ly[0] - camLy[0], ry = o.ly[1] - camLy[1], rz = o.ly[2] - camLy[2];
       const s = o.onScreen ?? (o.onScreen = { x: 0, y: 0, inFront: false, px: 0 });
+      posAttr.setXYZ(i, rx, ry, rz);
       _v.set(rx, ry, rz).applyQuaternion(view.camQuatInv);
       s.inFront = _v.z < 0;
       o.distLy = Math.hypot(rx, ry, rz);
@@ -220,18 +224,23 @@ export class Pulsars {
       const inv = 1 / Math.max(o.distLy, 1e-9);
       const cosA = Math.abs(_v2.x * -rx * inv + _v2.y * -ry * inv + _v2.z * -rz * inv);
       this.flashArr[i] = Math.pow(smoothstep(0.82, 1.0, cosA), 1.4) * 1.6;
+      // a magnetar now and then lets go a giant flare: a blinding spike, then a tail that throbs with its spin
+      const magnetar = o.kind === "magnetar", since = magnetar ? this.time % 48 : 99;
+      if (since < 9) this.flashArr[i] += (since < 0.25 ? 6 : 2.2 * Math.exp(-since * 0.5) * (0.55 + 0.45 * cosA));
 
-      // beams and field lines resolve only when you are near enough
-      const beamA = on * (1 - smoothstep(90, 650, o.distLy));
+      // beams and field lines resolve only when you are near enough. They are drawn light-years
+      // long so they can be seen at all; around a pulsar whose planets are shown (they orbit
+      // within an AU of it) that schematic steps aside as you close in.
+      const beamA = on * (1 - smoothstep(90, 650, o.distLy)) * (o.system ? logstep(0.004, 0.05, o.distLy) : 1);
       b.axisFrame.visible = beamA > 0.004;
       if (b.axisFrame.visible) {
         b.axisFrame.position.set(rx, ry, rz);
         b.beamMat.uniforms.uOpacity.value = beamA * 0.6;
         b.beamMat.uniforms.uTime.value = this.time;
-        b.fieldMat.opacity = on * (1 - smoothstep(55, 340, o.distLy)) * 0.3;
+        b.fieldMat.opacity = on * (1 - smoothstep(55, 340, o.distLy)) * (magnetar ? 0.75 : 0.3) * (o.system ? logstep(0.004, 0.05, o.distLy) : 1);
       }
     });
-    if (this.visible) this.points.geometry.attributes.flash.needsUpdate = true;
+    if (this.visible) { this.points.geometry.attributes.flash.needsUpdate = true; posAttr.needsUpdate = true; }
   }
 
   pick(x, y, maxPx = 14) {

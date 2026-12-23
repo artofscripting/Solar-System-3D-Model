@@ -58,11 +58,11 @@ export const PULSARS = [
     },
   },
   {
-    name: "PSR B1257+12", psr: "PSR B1257+12", ra: 194.5, dec: 12.6839, dist: 2000, period: 0.006219,
+    name: "PSR B1257+12", psr: "PSR B1257+12", ra: 195.01295, dec: 12.68199, dist: 2300, period: 0.006219,
     kind: "millisecond", color: [0.8, 0.9, 1.0], tier: 0,
     info: {
-      description: "Around this millisecond pulsar, in 1992, the first planets ever confirmed beyond the Sun were found — two years before any planet around a normal star. Three small worlds orbit it, detected by the way their pull nudges the pulsar's otherwise perfect ticking. They are bathed in lethal radiation: the universe's first known, and strangest, exoplanet system.",
-      facts: ["Hosts the first confirmed exoplanets (1992)", "Three planets, found by timing the pulses", "Pulsar and planets are informally named Lich, Draugr, Poltergeist and Phobetor"],
+      description: "Around this millisecond pulsar, in 1992, the first planets ever confirmed beyond the Sun were found — three years before any planet around a star like the Sun. Three small worlds orbit it, detected by the way their pull nudges the pulsar's otherwise perfect ticking. They are bathed in lethal radiation: the universe's first known, and strangest, exoplanet system.",
+      facts: ["Hosts the first confirmed exoplanets (1992)", "Three planets, found by timing the pulses", "Pulsar and planets are named Lich, Draugr, Poltergeist and Phobetor: fly on in to see them"],
       wiki: "https://en.wikipedia.org/wiki/PSR_B1257%2B12",
     },
   },
@@ -95,7 +95,20 @@ export const PULSARS = [
   },
 ];
 
+// A magnetar: slow-spinning, with a magnetic field a thousand times a pulsar's. (Its place in the
+// list above is at the end; it is drawn like the others, with a brighter field and its true spin.)
+PULSARS.push({
+  name: "SGR 1806−20", psr: "SGR 1806−20", ra: 272.16383, dec: -20.41097, dist: 42000, period: 7.55592,
+  kind: "magnetar", color: [1.0, 0.74, 0.96], tier: 0,
+  info: {
+    description: "A magnetar: a neutron star with the strongest magnetic field known, a thousand million million times Earth's. On 27 December 2004 a starquake on it released more energy in a tenth of a second than the Sun gives out in a hundred thousand years. The flash, from the far side of the galaxy, briefly disturbed Earth's upper atmosphere.",
+    facts: ["Turns once every 7.56 seconds: the spin shown here is the real one", "Its field would wipe a credit card from half the distance to the Moon", "The flares shown are for illustration: the great one was in 2004"],
+    wiki: "https://en.wikipedia.org/wiki/SGR_1806%E2%88%9220",
+  },
+});
+
 export const PULSAR_KIND_LABEL = {
+  magnetar: "Magnetar",
   young: "Young pulsar",
   normal: "Pulsar",
   millisecond: "Millisecond pulsar",
