@@ -28,6 +28,7 @@ import { Spacecraft } from "./scene/spacecraft.js";
 import { DeepSky, GC_LY } from "./scene/deepsky.js";
 import { Multiverse } from "./scene/multiverse.js";
 import { Oddities } from "./scene/oddities.js";
+import { SkyPhotos } from "./scene/photos.js";
 import { POIObjects } from "./scene/pois.js";
 import { Pulsars } from "./scene/pulsars.js";
 import { Reach } from "./scene/reach.js";
@@ -136,10 +137,12 @@ export class App {
     // other stars with their companions and planets, each a system like ours at its own place
     this.starSystems = new StarSystems({ scene: this.local, cosmos: this.cosmos, assets: this.assets, settings: s, shared: this.shared, stars: this.stars });
     this.deepsky = new DeepSky({ scene: this.cosmos, shared: this.shared, settings: s, assets: this.assets });
-    this.pois = new POIObjects({ scene: this.cosmos, shared: this.shared, settings: s });
+    // photographs of the nebulae, which take over from their distant glows on the way there
+    this.photos = new SkyPhotos({ scene: this.cosmos, assets: this.assets, settings: s });
+    this.pois = new POIObjects({ scene: this.cosmos, shared: this.shared, settings: s, photos: this.photos });
     this.pulsars = new Pulsars({ scene: this.cosmos, shared: this.shared, settings: s });
     // remnants, jets, streams, bubbles and strange galaxies
-    this.oddities = new Oddities({ scene: this.cosmos, shared: this.shared, settings: s });
+    this.oddities = new Oddities({ scene: this.cosmos, shared: this.shared, settings: s, photos: this.photos });
     // a pulsar whose planets are shown: its schematic beams make way for them up close
     for (const sys of this.starSystems.systems) {
       const pulsar = sys.def.pulsar && this.pulsars.objects.find((o) => o.id === sys.def.pulsar);
@@ -236,11 +239,25 @@ export class App {
   _addCosmicTarget(o) {
     const km = Float64Array.from(o.ly, (c) => c * LY);
     const isStar = o.type === "starobj";
+    const view = this.view, photo = o.photo;
     this.targets.set(o.id, {
       id: o.id, name: o.name, kind: isStar ? "star" : "cosmic", ref: o, navRadius: 0,
       minAlt: isStar ? 2e-4 * LY : (o.minLy ?? o.radiusLy * 0.03) * LY,
-      defaultDist: isStar ? 0.03 * LY : (o.viewLy ?? o.radiusLy * 3.0) * LY,
+      get defaultDist() {
+        if (isStar) return 0.03 * LY;
+        if (!photo) return (o.viewLy ?? o.radiusLy * 3.0) * LY;
+        // a photograph is met from where the whole of it fits in the part of the view that
+        // the side panels and the bars along the top and bottom leave free
+        const freeW = view.width < 900 ? view.width * 0.45 : Math.max(view.width * 0.25, view.width / 2 - 340);
+        const freeH = Math.max(view.height * 0.28, view.height / 2 - 130);
+        // (closer than a tight fit by as much of the picture's border as is faded away; and at
+        // the size it has on the date shown, if it is one that grows)
+        const shown = Math.min(1, 0.62 + 0.46 * photo.img.edge[1]) * Math.max(photo.scale, 0.2);
+        return shown * Math.max(photo.halfW / freeW, photo.halfH / freeH) * view.pixelScale * LY;
+      },
       posKm: (out) => (out.set(km), out),
+      // the picture's own top is "up" while the camera is near it
+      ...(o.frameUp ? { frameUp: o.frameUp, frameRange: o.frameRange } : {}),
     });
   }
 
@@ -275,6 +292,8 @@ export class App {
     // minimum altitude (hundreds of km for Earth). When a specific distance is asked for, such
     // as a place on its surface, build it now so the camera is held to the real limit instead.
     if (t.kind === "body" && opts.dist !== undefined && !t.ref.built) t.ref.build();
+    // a nebula's photograph: fetch it now, so it is there on arrival
+    if (t.ref.photo) this.photos.want(t.ref);
     if (opts.instant) this.nav.setTarget(t, opts.dist, opts.dir);
     else this.nav.flyTo(t, opts);
     this.ui?.showInfo(t);
@@ -550,6 +569,7 @@ export class App {
       const s2 = o.onScreen;
       let a = poiLayer * (s2 ? smoothstep(2, 6, s2.px) * (1 - smoothstep(v.height * 0.4, v.height * 0.9, s2.px)) : 0);
       if (o === sel) a = Math.max(a, poiLayer);
+      else if (o.photo?.scale <= 0) a = 0;       // the wreck of an explosion that has not happened yet
       item.alpha = s2?.inFront && !(s2.px < 60 && this._behindBody(s2.x, s2.y)) ? a : 0;
       if (item.alpha > 0.02) { item.x = s2.x; item.y = s2.y; item.offset = Math.min(s2.px, 36); }
     }
@@ -735,10 +755,10 @@ export class App {
     // Deep in the galaxy the sky from home gives way to a model of the Milky Way seen from
     // outside, which up close is a fog of giant blobs. Around anything you can visit there (a
     // black hole, another star's system) the fog is held back and the familiar sky kept instead.
-    let held = Math.max(this.blackholes.skyHold ?? 0, this.starSystems.hold, this.oddities.hold);
+    let held = Math.max(this.blackholes.skyHold ?? 0, this.starSystems.hold, this.oddities.hold, this.pois.hold);
     for (const o of this.pulsars.objects) if (o.onScreen?.px > 12) held = Math.max(held, smoothstep(12, 60, o.onScreen.px) * (this.pulsars.layerAlpha ?? 0));
     this.skyHeld = held;
-    this.stars.update(cam, held);
+    this.stars.update(cam, held, this.photos.stage);
     this.reach.update(v, this.system.sun.camRel, cam, jd, this.nav.dist / LY);
     this.starSystems.place(v, now / 1000);
     let shown = this.system.localFade;
@@ -757,6 +777,7 @@ export class App {
     this.pois.update(v, cam);
     this.pulsars.update(v, cam, dt);
     this.oddities.update(v, cam, jd, this.nav.dist / LY);
+    this.photos.update(v, cam, dt, 2000 + (jd - 2451545.0) / 365.25, (this.nav.flight?.to ?? this.nav.target)?.ref);
     this.blackholes.update(v, this.nav, jd, dt, simDays);
     this._updateLabels();
     this.ui.update(dt);

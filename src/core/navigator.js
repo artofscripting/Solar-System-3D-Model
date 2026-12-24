@@ -28,6 +28,7 @@ const _p0 = new Float64Array(3), _p1 = new Float64Array(3);
 
 export const MAX_DISTANCE = 2.6e11 * LY;
 const POLE_RANGE = [6, 70];
+const FRAME_RANGE = [0.05, 2];   // light-years from a star system within which its own plane is level
 
 const smoother = (t) => t * t * t * (t * (t * 6 - 15) + 10);
 
@@ -199,7 +200,9 @@ export class Navigator {
     const dLy = dist / LY;
     // inside another star system, level with its own orbits and not with our ecliptic
     if (target.frameUp) {
-      const ws = 1 - logstep(0.05, 2, dLy);
+      // (a nebula's photograph sets its own, much wider, range: it is light-years across)
+      const [near, far] = target.frameRange ?? FRAME_RANGE;
+      const ws = 1 - logstep(near, far, dLy);
       if (ws > 0) slerpVec(out, target.frameUp, ws, out);
     }
     const wg = logstep(1500, 40000, dLy);

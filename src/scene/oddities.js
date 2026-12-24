@@ -10,13 +10,16 @@
 //
 // What is measured and what is generated is said per object in the data file. In short: where
 // things are, how big, which way they point and how fast they move are from observation; the
-// individual knots, filaments and stars are not.
+// individual knots, filaments and stars are not. Where a real photograph does the object
+// justice (the Homunculus, Cassiopeia A) it replaces the drawn model on the way in, and the
+// model is only what is seen from too far away to tell, or if the picture cannot be fetched.
 
 import * as THREE from "three";
 import { GAL_TO_THREE, dirFromRaDec, mat3, skyBasis } from "../core/astro.js";
 import { lookbackDistance } from "../core/cosmology.js";
 import { DEG, TAU, clamp, logstep, smoothstep } from "../core/units.js";
 import { ODDITIES } from "../data/oddities.js";
+import { NEBULA_IMAGES } from "../data/nebula_images.js";
 import { GC_LY, mulberry } from "./deepsky.js";
 import { GALAXY_POINTS_FRAG, GALAXY_POINTS_VERT, SHELL_FRAG, SHELL_VERT } from "./shaders.js";
 
@@ -367,7 +370,7 @@ const BUILD = {
 
 // ============================================================================= the layer
 export class Oddities {
-  constructor({ scene, shared, settings }) {
+  constructor({ scene, shared, settings, photos }) {
     this.scene = scene;
     this.shared = shared;
     this.settings = settings;
@@ -388,6 +391,12 @@ export class Oddities {
         onScreen: { x: 0, y: 0, inFront: false, px: 0 }, labelAlpha: 0, distLy: 1, built: null,
       };
     });
+    // Two of them have been photographed well enough to show as they are: the photograph takes
+    // the place of the drawn model on the way in (see photos.js), and grows with the date as it did.
+    for (const o of this.objects) {
+      const img = photos && NEBULA_IMAGES[o.id];
+      if (img) photos.add(o, img);
+    }
 
     // markers for the ones too small to see from where their names are worth showing
     const marked = this.marked = this.objects.filter((o) => o.def.beacon);
@@ -454,6 +463,7 @@ export class Oddities {
       if (_v.z < 0) { s.x = view.width / 2 + (_v.x / -_v.z) * view.pixelScale; s.y = view.height / 2 - (_v.y / -_v.z) * view.pixelScale; }
       else { s.x = view.width / 2; s.y = view.height / 2; }
 
+      if (o.photo) o.photo.layer = on;
       // The thing itself, once it is more than a couple of pixels across; and only in a view
       // wide enough to take a fair part of it in. Close in on something inside one of the big
       // ones (a star within a nebula, anything at all within a stream that wraps the galaxy)
@@ -464,16 +474,17 @@ export class Oddities {
       if (o.built) {
         const b = o.built, state = b.tick ? b.tick(year, jd, b.parts[0].obj) : null;
         const show = size * (state?.show ?? 1), scale = state?.scale ?? 1;
-        b.group.visible = show > 0.003 && scale > 1e-4;
+        const drawn = show * (1 - (o.photo?.cover ?? 0));       // what its photograph has not taken over
+        b.group.visible = drawn > 0.003 && scale > 1e-4;
         b.group.position.set(rx, ry, rz);
         b.group.scale.setScalar(scale);
         b.parts.forEach((p, i) => {
           const k = state?.scales?.[i] ?? 1;
           p.obj.scale.setScalar(k);
-          p.uniforms.uOpacity.value = show * p.opacity;
+          p.uniforms.uOpacity.value = drawn * p.opacity;
           if (p.cloud) p.uniforms.uSizeScale.value = scale * k;
         });
-        shown = b.group.visible ? show : 0;
+        shown = show > 0.003 && scale > 1e-4 ? show : 0;
         o.exists = (state?.show ?? 1) > 0 && scale > 1e-4;
       } else o.exists = true;
 

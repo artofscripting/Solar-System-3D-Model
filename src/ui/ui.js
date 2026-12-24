@@ -327,7 +327,7 @@ export class UI {
       li.scrollIntoView({ block: "nearest" });
     }
     const info = t.ref.info ?? {};
-    let type = "", stats = [], desc = info.description ?? "", facts = info.facts ?? [], wiki = info.wiki, credit = "";
+    let type = "", stats = [], desc = info.description ?? "", facts = info.facts ?? [], wiki = info.wiki, credit = "", source = "";
     const stat = (label, value, wide) => value !== undefined && value !== null && value !== "" && stats.push({ label, value, wide });
 
     if (t.kind === "body") {
@@ -413,6 +413,19 @@ export class UI {
       stat("Distance", formatDistance(o.stats.distance * LY)); stat(o.type === "oddity" ? "Size" : "Diameter", formatDistance(o.stats.diameter * LY));
       for (const [label, value, wide] of o.rows ?? []) stat(label, value, wide);
       if (o.note) credit = o.note;
+      if (o.photo) {
+        // a real photograph: say how much of the object it takes in, whose it is, and what it is not
+        const p = o.photo;
+        const k = p.grow ? Math.max(p.scale, 0) : 1;
+        if (k > 0) stat("Photograph spans", `${formatDistance(2 * p.halfW * k * LY)} × ${formatDistance(2 * p.halfH * k * LY)}`, true);
+        credit = [
+          `Photograph: ${p.img.credit.replace(/\.$/, "")} (${p.img.license})${p.grow ? `, taken about ${Math.round(p.grow[1])}` : ""}.`,
+          "It is the view from Earth, set at the object's true place, size and angle on the sky. No other view exists, so from any other side the same picture turns to face you.",
+          p.grow ? `It is drawn at the size it had on the date shown, as debris flying freely since ${p.grow[0]} would have grown.` : "",
+          o.note ?? "",
+        ].filter(Boolean).join(" ");
+        source = p.img.source;
+      }
     }
 
     $("info-name").textContent = t.name;
@@ -425,7 +438,13 @@ export class UI {
     w.style.display = wiki ? "" : "none";
     if (wiki) { w.href = wiki; w.textContent = t.kind === "earthplace" ? "Google Maps ↗" : "Wikipedia ↗"; }
     $("info-go").textContent = t.kind === "earthplace" ? "Fly here" : "Go there";
-    $("info-credit").textContent = credit;
+    const cr = $("info-credit");
+    cr.textContent = credit;
+    if (source) {
+      const a = el("a", "", "Image source ↗");
+      a.href = source; a.target = "_blank"; a.rel = "noopener";
+      cr.append(" ", a);
+    }
     $("info").classList.add("open");
     this.infoTarget = t;
   }
@@ -655,7 +674,9 @@ export class UI {
     this._updateLive();
     const b = t.kind === "body" ? t.ref : null;
     const liveImg = b?.id === "earth" && app.settings.liveEarth && b.globeActive && b.globe?.hasTime;
-    $("credits-imagery").textContent = liveImg
+    const photo = app.photos.front;
+    $("credits-imagery").textContent = photo ? `Photograph: ${photo.img.by} (${photo.img.license})`
+      : liveImg
       ? `Imagery: NASA GIBS, VIIRS/NOAA-20${b.liveDate ? " · " + b.liveDate : ""}`
       : b?.globeActive ? `Imagery: ${b.def.tiles.credit}`
         : b && !b.sys.home ? (b.type === "star" ? "Star: measured size and colour" : "Surface: artist's impression")

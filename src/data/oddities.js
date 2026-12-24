@@ -34,7 +34,7 @@ export const ODDITIES = [
       facts: ["Holds at least ten Suns' worth of gas", "The lobe pointing our way is the south-eastern one", "Run the clock back to before 1843 and it is gone: it grows with the date"],
     },
     rows: [["Expansion", "up to 670 km/s"], ["Age", "about 180 years"]],
-    note: "Shape and size from Hubble images and the measured expansion; the nebula is drawn growing from the eruption of 1843.",
+    note: "From too far away to make it out, or if the photograph cannot be fetched, a drawn model of the two lobes stands in, built from their measured shape, tilt and expansion.",
   },
   {
     id: "ss433", name: "SS 433", section: "stars", kind: "Microquasar with corkscrew jets", color: [0.72, 0.8, 1.0],
@@ -59,14 +59,15 @@ export const ODDITIES = [
   },
   {
     id: "casA", name: "Cassiopeia A", section: "stars", kind: "Supernova remnant", color: [0.7, 0.95, 0.8],
-    ra: 350.8583, dec: 58.8114, dist: 11000, radius: 5.4, view: 17, beacon: [200, 1.2e5],
+    // the point its knots fly from (Thorstensen, Fesen & van den Bergh 2001)
+    ra: 350.86571, dec: 58.81372, dist: 11000, radius: 5.4, view: 17, beacon: [200, 1.2e5],
     info: {
       description: "The expanding wreck of a massive star whose explosion would have been seen from Earth in the late 1600s, though no certain record of it survives. The debris is now ten light-years across and still flying outward at 4,000 to 6,000 km/s, sorted into knots of oxygen, sulphur, silicon and iron forged in the star and its death.",
       wiki: "https://en.wikipedia.org/wiki/Cassiopeia_A",
       facts: ["The brightest radio source in the sky beyond the Solar System", "A neutron star sits at its centre", "It grows with the date: before about 1670 there is nothing here to see"],
     },
     rows: [["Expansion", "4,000–6,000 km/s"], ["Age", "about 350 years"]],
-    note: "Size, age and expansion are measured; the knots and filaments are generated. Colours follow Hubble and Chandra images (the blue outer rim is X-rays: false colour).",
+    note: "From too far away to make it out, or if the photograph cannot be fetched, a drawn model stands in: its knots are generated, and its blue outer rim marks the shock front seen in X-rays (false colour).",
   },
   {
     id: "sn1987a", name: "SN 1987A", section: "stars", kind: "Supernova with rings", color: [1.0, 0.72, 0.8],

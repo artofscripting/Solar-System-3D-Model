@@ -9,6 +9,7 @@ serves it as-is), so you only need to run this to regenerate or upgrade assets.
     python tools/build_assets.py                # build everything that is missing
     python tools/build_assets.py --force        # rebuild everything
     python tools/build_assets.py --only moon mars stars
+    python tools/build_assets.py --only nebulae --force   # the nebula photographs and their placement
 
 Requires Python 3.9+ and Pillow (pip install pillow). No other dependencies.
 
@@ -19,6 +20,7 @@ Sources (see README.md for the full credit list):
   * NASA / JHUAPL / SwRI / LPI maps  public domain (via Wikimedia Commons, USGS Astrogeology)
   * HYG star database v4.1           CC BY-SA 4.0  https://github.com/astronexus/HYG-Database
   * d3-celestial constellation data  BSD-3-Clause  https://github.com/ofrohn/d3-celestial
+  * ESO, ESA/Hubble, NOIRLab images  CC BY 4.0     https://www.eso.org/public/images/ and sister archives
 """
 from __future__ import annotations
 
@@ -520,6 +522,274 @@ def build_constellations(only, force):
     log(f"  wrote data/constellations.json  {len(result)} constellations  {os.path.getsize(out) / 1e3:.0f} kB")
 
 
+# ----------------------------------------------------------------------------- nebula photographs
+# Real photographs of the nebulae, from the public image archives of ESO, ESA/Hubble, ESA/Webb
+# and NOIRLab (all Creative Commons Attribution 4.0). Every archive JPEG carries its own
+# astrometry in its XMP block (the Astronomy Visualization Metadata standard: a tangent-plane
+# solution with a reference point, pixel scale and rotation), along with its credit line. Both
+# are read here, so the app can set each picture at its true place, size and angle on the sky
+# and name who made it. Nothing about a picture's placement is typed in by hand.
+ARCHIVES = {
+    #           image file ({fmt}: the archive's name for a size)                 its page                                   short name
+    "eso":     ("https://cdn.eso.org/images/{fmt}/{id}.jpg",                       "https://www.eso.org/public/images/{id}/", "ESO"),
+    "hubble":  ("https://cdn.esahubble.org/archives/images/{fmt}/{id}.jpg",        "https://esahubble.org/images/{id}/",      "ESA/Hubble"),
+    "webb":    ("https://cdn.esawebb.org/archives/images/{fmt}/{id}.jpg",          "https://esawebb.org/images/{id}/",        "ESA/Webb"),
+    "noirlab": ("https://noirlab.edu/public/media/archives/images/{fmt}/{id}.jpg", "https://noirlab.edu/public/images/{id}/", "NOIRLab"),
+}
+
+# file name, the app's id for the object, archive, image id, options.
+#   fmt    which size to fetch. The default, "publicationjpg", is about 4000 pixels across; the
+#          archives do not make one for originals smaller than that, which need "large" (full size)
+#   crop   (left, top, right, bottom) as fractions of the source frame
+#   size   longest edge of the texture, pixels (default 2048; never enlarged)
+#   edge   (power, start): the picture fades out toward its border along a superellipse of this
+#          power, from this fraction of the way out. A nebula that fills its frame gets a wide,
+#          round fade so no rectangle shows; one that sits on black sky needs almost none.
+#   black  ceiling for the sky level that is subtracted (0-255), so the frame adds no grey
+#   cover  1 for a picture that is cloud from edge to edge: it then hides the sky glow behind all
+#          of it, dark dust included. Left out, only the picture's bright parts do
+#   flipy  the file writes its y scale with the opposite sign. One does; which reading is right
+#          is settled by where the catalogue's stars fall on the picture, not by trust
+#   pin    (ra, dec, x, y): this point of the sky is at this point of the frame (fractions from
+#          the top left). For a file whose scale and rotation are right but whose position is a
+#          few arcseconds off: the star in it is put where the star is
+#   center (ra, dec): cut the largest square centred on this point of the sky, so the picture
+#          grows and shrinks about the place the debris flew out from
+#   grow   (year of the outburst, year of the photograph): the app scales the picture with the
+#          date between them, as debris flying freely since the outburst would have grown
+NEBULAE = [
+    ("orion",        "poi:Orion Nebula (M42)",     "hubble",  "heic0601a",          {"edge": (3.0, 0.50), "cover": 1}),
+    ("carina",       "poi:Carina Nebula",          "eso",     "eso1250a",           {"flipy": True, "edge": (2.4, 0.42), "cover": 1}),
+    ("eagle",        "poi:Eagle Nebula (M16)",     "eso",     "eso0926a",           {"edge": (2.4, 0.42), "cover": 1}),
+    ("lagoon",       "poi:Lagoon Nebula (M8)",     "eso",     "eso0936a",           {"edge": (2.4, 0.40), "cover": 1}),
+    ("trifid",       "poi:Trifid Nebula (M20)",    "eso",     "eso0930a",           {"edge": (2.6, 0.45), "cover": 1}),
+    ("ring",         "poi:Ring Nebula (M57)",      "hubble",  "heic1310a",          {"fmt": "large", "size": 1536, "edge": (4.0, 0.80)}),
+    ("helix",        "poi:Helix Nebula",           "eso",     "eso0907a",           {"edge": (3.0, 0.70)}),
+    # (taken between October 1999 and December 2000; the supernova was seen in 1054)
+    ("crab",         "poi:Crab Nebula (M1)",       "hubble",  "heic0515a",          {"fmt": "large", "edge": (4.0, 0.84), "grow": (1054, 2000.2)}),
+    ("veil",         "poi:Veil Nebula",            "noirlab", "noao1209a",          {"edge": (5.0, 0.80)}),
+    ("dumbbell",     "poi:Dumbbell Nebula (M27)",  "eso",     "eso9846a",           {"edge": (3.0, 0.68)}),
+    ("catseye",      "poi:Cat's Eye Nebula",       "hubble",  "heic0414a",          {"fmt": "large", "edge": (3.0, 0.72)}),
+    ("rosette",      "poi:Rosette Nebula",         "noirlab", "noao-rosette",       {"fmt": "large", "edge": (2.4, 0.50), "cover": 1}),
+    # (the frame also holds the Pelican Nebula, to the west; cut to the North America Nebula and the lane between)
+    ("northamerica", "poi:North America Nebula",   "noirlab", "noao-n7000mosblock", {"fmt": "large", "crop": (0, 0, 0.62, 1), "edge": (3.0, 0.55), "cover": 1}),
+    ("horsehead",    "poi:Horsehead Nebula",       "eso",     "eso0202a",           {"edge": (2.6, 0.48), "cover": 1}),
+    # Eta Carinae's nebula, thrown off in the eruption of the 1840s (Hubble's ACS, about 2005). The
+    # file's position is about 4 arcseconds out: the star's image is pinned to the star.
+    ("homunculus",   "odd:homunculus",             "hubble",  "potw1208a",          {"fmt": "large", "pin": (161.26496, -59.68452, 0.5804, 0.4976),
+                                                                                     "center": (161.26496, -59.68452), "edge": (3.0, 0.70), "grow": (1843, 2005)}),
+    # Cassiopeia A in visible light (December 2004), centred on the point its knots fly from
+    # (Thorstensen, Fesen & van den Bergh 2001), which they left about 1670.
+    ("casa",         "odd:casA",                   "hubble",  "heic0609a",          {"center": (350.86571, 58.81372), "edge": (4.0, 0.80), "grow": (1670, 2004.9)}),
+]
+
+AVM_NS = r"(?:avm|photoshop|dc|xmpRights)"
+
+
+def read_avm(path: str) -> dict:
+    """The metadata an archive image carries in its XMP block, as a flat dict of strings."""
+    import html
+    import re
+    raw = open(path, "rb").read()
+    i = raw.find(b"<x:xmpmeta")
+    if i < 0:
+        raise RuntimeError(f"{os.path.basename(path)}: no XMP metadata")
+    blob = raw[i:raw.find(b"</x:xmpmeta>", i)]
+    try:
+        x = blob.decode("utf-8")
+    except UnicodeDecodeError:       # a few older files hold Windows-1252 punctuation
+        x = blob.decode("cp1252", "replace")
+    x = re.sub(r"\s+", " ", x)
+    out = {}
+    for m in re.finditer(AVM_NS + r':([A-Za-z.]+)="([^"]*)"', x):
+        out[m.group(1)] = html.unescape(m.group(2)).strip()
+    for m in re.finditer(r"<(" + AVM_NS + r"):([A-Za-z.]+)[^>]*>(.*?)</\1:\2>", x):
+        out[m.group(2)] = html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", m.group(3)))).strip()
+    return out
+
+
+def _unit(ra_deg: float, dec_deg: float):
+    a, d = math.radians(ra_deg), math.radians(dec_deg)
+    return (math.cos(d) * math.cos(a), math.cos(d) * math.sin(a), math.sin(d))
+
+
+def _sky_axes(c):
+    """East and north unit vectors on the sky at the unit vector c (equatorial frame)."""
+    h = math.hypot(c[0], c[1])
+    east = (-c[1] / h, c[0] / h, 0.0)
+    north = (-c[2] * c[0] / h, -c[2] * c[1] / h, h)
+    return east, north
+
+
+class TanWCS:
+    """An archive image's astrometry (its AVM Spatial.* tags), for a copy scaled to `size`.
+
+    AVM follows FITS: pixels count from the lower left, the scale is in degrees per pixel
+    (negative along x, because right ascension grows to the left on the sky), and the rotation
+    is the angle by which north lies anticlockwise of the image's upward axis.
+    """
+
+    def __init__(self, avm: dict, size: tuple[int, int], flipy: bool = False):
+        nums = lambda k: [float(v) for v in avm[k].replace(",", " ").split()]
+        if avm.get("Spatial.CoordsystemProjection", "TAN") != "TAN":
+            raise RuntimeError("only tangent-plane astrometry is handled")
+        (self.w0, self.h0), (self.sx, self.sy) = nums("Spatial.ReferenceDimension"), nums("Spatial.Scale")
+        (self.x0, self.y0), (ra, dec) = nums("Spatial.ReferencePixel"), nums("Spatial.ReferenceValue")
+        self.rot = math.radians(float(avm.get("Spatial.Rotation", 0) or 0))
+        self.k = size[0] / self.w0
+        if abs(size[1] / self.h0 - self.k) > 0.01 * self.k:
+            raise RuntimeError("this copy of the image is cropped: its astrometry no longer applies")
+        if flipy:   # the y scale is written for rows counted downward; the reference pixel is not
+            self.sy, self.rot = -self.sy, -self.rot
+        self.c0 = _unit(ra, dec)
+        self.east, self.north = _sky_axes(self.c0)
+
+    def sky(self, px: float, py: float):
+        """Unit vector on the sky for a point of the scaled copy, measured from its top left."""
+        dx = px / self.k + 0.5 - self.x0
+        dy = self.h0 + 0.5 - py / self.k - self.y0   # the original's rows count up from the bottom
+        cr, sr = math.cos(self.rot), math.sin(self.rot)
+        xi = math.radians(self.sx * cr * dx - self.sy * sr * dy)     # east, on the tangent plane
+        eta = math.radians(self.sx * sr * dx + self.sy * cr * dy)    # north
+        v = [self.c0[i] + xi * self.east[i] + eta * self.north[i] for i in range(3)]
+        n = math.sqrt(sum(t * t for t in v))
+        return tuple(t / n for t in v)
+
+    def pixel(self, ra_deg: float, dec_deg: float):
+        """The reverse: where a point of the sky falls on the scaled copy, from its top left."""
+        s = _unit(ra_deg, dec_deg)
+        k = sum(s[i] * self.c0[i] for i in range(3))
+        xi = math.degrees(sum(s[i] * self.east[i] for i in range(3)) / k)
+        eta = math.degrees(sum(s[i] * self.north[i] for i in range(3)) / k)
+        cr, sr = math.cos(self.rot), math.sin(self.rot)
+        a, b, c, d = self.sx * cr, -self.sy * sr, self.sx * sr, self.sy * cr
+        det = a * d - b * c
+        dx, dy = (d * xi - b * eta) / det, (a * eta - c * xi) / det
+        return (dx + self.x0 - 0.5) * self.k, (self.h0 + 0.5 - dy - self.y0) * self.k
+
+    def pin(self, ra_deg: float, dec_deg: float, px: float, py: float):
+        """Slide the solution so this point of the sky falls on this point of the scaled copy."""
+        qx, qy = self.pixel(ra_deg, dec_deg)
+        self.x0 += (px - qx) / self.k
+        self.y0 -= (py - qy) / self.k
+
+
+def _angle(a, b):
+    cx = (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+    return math.atan2(math.sqrt(sum(t * t for t in cx)), sum(a[i] * b[i] for i in range(3)))
+
+
+def placement(wcs: TanWCS, box: tuple[float, float, float, float]) -> dict:
+    """Where a rectangle of the image (left, top, right, bottom, pixels) sits on the sky: its
+    centre, the position angle of its upward axis (east of north), whether it is mirrored, and
+    the tangents of its angular half-width and half-height."""
+    l, t, r, b = box
+    cx, cy = (l + r) / 2, (t + b) / 2
+    c = wcs.sky(cx, cy)
+    east, north = _sky_axes(c)
+    step = max(r - l, b - t) * 1e-3
+
+    def pa(px, py):
+        p = wcs.sky(px, py)
+        d = [p[i] - c[i] for i in range(3)]
+        return math.atan2(sum(d[i] * east[i] for i in range(3)), sum(d[i] * north[i] for i in range(3)))
+
+    up, right = pa(cx, cy - step), pa(cx + step, cy)
+    # on the sky as it is seen, east is to the left of north: right is 90 degrees clockwise of up
+    mirrored = math.cos(right - (up - math.pi / 2)) < 0
+    hw = (math.tan(_angle(c, wcs.sky(l, cy))) + math.tan(_angle(c, wcs.sky(r, cy)))) / 2
+    hh = (math.tan(_angle(c, wcs.sky(cx, t))) + math.tan(_angle(c, wcs.sky(cx, b)))) / 2
+    return {
+        "ra": round(math.degrees(math.atan2(c[1], c[0])) % 360, 5), "dec": round(math.degrees(math.asin(c[2])), 5),
+        "pa": round(math.degrees(up), 3), "flip": mirrored, "hw": float(f"{hw:.6g}"), "hh": float(f"{hh:.6g}"),
+    }
+
+
+def sky_level(img: Image.Image, ceiling: int) -> tuple[int, int, int]:
+    """The brightness of empty sky in each channel: the darkest part of the frame that is not
+    plain black (mosaics leave black corners), capped so that real nebula is never removed."""
+    small = img.resize((256, max(1, 256 * img.size[1] // img.size[0])), Image.BILINEAR)
+    out = []
+    for band in small.split():
+        hist = band.histogram()
+        total = sum(hist[3:])
+        acc, level = 0, 0
+        for v in range(3, 256):
+            acc += hist[v]
+            if acc >= total * 0.02:
+                level = v
+                break
+        out.append(min(level, ceiling))
+    return tuple(out)
+
+
+def build_nebulae(only, force):
+    if only and "nebulae" not in only:
+        return
+    module = os.path.join(ROOT, "src", "data", "nebula_images.js")
+    if not need([f"nebulae/{key}.jpg" for key, *_ in NEBULAE], force) and os.path.exists(module):
+        return
+    log("[nebulae] ESO, ESA/Hubble and NOIRLab image archives")
+    os.makedirs(os.path.join(TEX, "nebulae"), exist_ok=True)
+    entries = {}
+    for key, target, archive, image_id, opt in NEBULAE:
+        url, page = (u.format(fmt=opt.get("fmt", "publicationjpg"), id=image_id) for u in ARCHIVES[archive][:2])
+        src = cached(url, f"nebula_{image_id}.jpg")
+        avm = read_avm(src)
+        img = Image.open(src).convert("RGB")
+        if "Attribution 4.0" not in avm.get("UsageTerms", ""):
+            raise RuntimeError(f"{image_id}: licence is not CC BY 4.0 ({avm.get('UsageTerms')!r}); check before using it")
+        wcs = TanWCS(avm, img.size, flipy=opt.get("flipy", False))
+        w, h = img.size
+        if "pin" in opt:
+            ra, dec, fx, fy = opt["pin"]
+            wcs.pin(ra, dec, fx * w, fy * h)
+        if "center" in opt:
+            cx, cy = wcs.pixel(*opt["center"])
+            half = math.floor(min(cx, w - cx, cy, h - cy))
+            box = (round(cx - half), round(cy - half), round(cx + half), round(cy + half))
+        else:
+            l, t, r, b = opt.get("crop", (0, 0, 1, 1))
+            box = (round(l * w), round(t * h), round(r * w), round(b * h))
+        place = placement(wcs, box)
+        img = img.crop(box)
+        scale = min(1.0, opt.get("size", 2048) / max(img.size))
+        if scale < 1:
+            img = img.resize((round(img.size[0] * scale), round(img.size[1] * scale)), Image.LANCZOS)
+        level = sky_level(img, opt.get("black", 22))
+        if any(level):
+            img = Image.merge("RGB", [band.point([max(0, round((v - lv) * 255 / (255 - lv))) for v in range(256)])
+                                      for band, lv in zip(img.split(), level)])
+        save_jpg(img, f"nebulae/{key}.jpg", quality=86)
+        power, start = opt.get("edge", (4.0, 0.8))
+        credit = " ".join(avm.get("Credit", "").replace("( ", "(").split())
+        entries[target] = {
+            "file": f"nebulae/{key}.jpg", "w": img.size[0], "h": img.size[1], **place, "edge": [power, start], "cover": opt.get("cover", 0),
+            "by": ARCHIVES[archive][2], "credit": credit, "title": avm.get("title", "").rstrip("*").strip(),
+            "source": page, "license": "CC BY 4.0",
+        }
+        if "grow" in opt:
+            entries[target]["grow"] = list(opt["grow"])
+        log(f"    {key}: {image_id}  centre {place['ra']:.4f} {place['dec']:+.4f}  "
+            f"{2 * math.degrees(math.atan(place['hw'])) * 60:.1f}' x {2 * math.degrees(math.atan(place['hh'])) * 60:.1f}'  "
+            f"up at PA {place['pa']:.1f}{'  MIRRORED' if place['flip'] else ''}  sky level {level}  credit: {credit}")
+    head = (
+        "// Generated by tools/build_assets.py (build_nebulae). Do not edit: change the table there and rebuild.\n"
+        "//\n"
+        "// Where each photograph in textures/nebulae/ sits on the sky, read from the astrometry the\n"
+        "// image archives embed in their files, and who made it. `ra`, `dec`: the centre of the picture\n"
+        "// (degrees, J2000). `pa`: the direction its upward edge points, in degrees east of north.\n"
+        "// `flip`: mirrored against the sky. `hw`, `hh`: tangents of its angular half-width and\n"
+        "// half-height. `edge`: [power, start] of the fade toward its border. `cover`: 1 if the\n"
+        "// picture is cloud from edge to edge and hides the sky glow behind all of it. `grow`:\n"
+        "// [year of the outburst, year of the photograph], for debris that is still flying apart.\n"
+        "export const NEBULA_IMAGES = "
+    )
+    with open(module, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(head + json.dumps(entries, ensure_ascii=False, indent=2) + ";\n")
+    log(f"  wrote src/data/nebula_images.js  {len(entries)} pictures")
+
+
 # ----------------------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -530,7 +800,7 @@ def main():
     os.makedirs(DATA, exist_ok=True)
     only = set(args.only)
     t0 = time.time()
-    steps = [build_stars, build_constellations, build_spacecraft, build_sss, build_singles, build_pano, build_mosaics]
+    steps = [build_stars, build_constellations, build_spacecraft, build_sss, build_singles, build_pano, build_mosaics, build_nebulae]
     failed = []
     for step in steps:
         try:

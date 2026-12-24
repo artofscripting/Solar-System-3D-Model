@@ -130,6 +130,7 @@ body.nav-open #sidebar { transform: none; }
 .info-actions .pill-btn { flex: 1; justify-content: center; text-decoration: none; }
 #info-credit { color: var(--faint); font-size: 11px; line-height: 1.45; margin-top: 11px; }
 #info-credit:empty { display: none; }
+#info-credit a { color: var(--dim); white-space: nowrap; }
 
 /* ---------------------------------------------------------------- bottom dock */
 #dock { position: fixed; z-index: 12; left: 10px; right: 10px; bottom: 10px; display: flex; align-items: flex-end; gap: 12px; pointer-events: none; transition: left 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }

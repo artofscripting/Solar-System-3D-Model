@@ -161,8 +161,10 @@ export class Stars {
   /**
    * @param {Float64Array} camLy camera position relative to the Sun, light-years
    * @param {number} skyHold 0..1: keep the Milky Way panorama even far from the Sun (see blackholes.js)
+   * @param {number} stage 0..1: a nebula's photograph holds the view; the panorama, which is the
+   *   sky of home standing in for the sky of wherever this is, is turned down behind it
    */
-  update(camLy, skyHold = 0) {
+  update(camLy, skyHold = 0, stage = 0) {
     const d = Math.hypot(camLy[0], camLy[1], camLy[2]);
     this.uniforms.uCamOffset.value.set(camLy[0], camLy[1], camLy[2]);
     this.uniforms.uMagLimit.value = this.settings.magLimit;
@@ -174,7 +176,7 @@ export class Stars {
     this.sunUniforms.uOpacity.value = sunOp;
     this.sunPoint.visible = sunOp > 0.002;
     if (this.sky) {
-      const s = (this.settings.milkyWay ? 1 : 0) * Math.max(1 - logstep(700, 6000, d), skyHold * 0.8);
+      const s = (this.settings.milkyWay ? 1 : 0) * Math.max(1 - logstep(700, 6000, d), skyHold * 0.8) * (1 - 0.6 * stage);
       this.skyUniforms.uOpacity.value = s;
       this.sky.visible = s > 0.002;
     }

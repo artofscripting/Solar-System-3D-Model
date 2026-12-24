@@ -1147,6 +1147,7 @@ export const POI_VERT = /* glsl */ `
 attribute vec3 color;
 attribute float size;    // physical radius, world units (ly)
 attribute float shape;   // 0 = diffuse cloud, 1 = concentrated (cluster / planetary)
+attribute float glow;    // 1 = drawn; falls to 0 as the object's photograph takes over
 uniform float uPixelRatio;
 uniform float uPointScale;
 uniform float uOpacity;
@@ -1160,7 +1161,7 @@ void main() {
   float soft = min(1.0, (px * px) / (uMinPx * uMinPx)); // conserve light below the floor size
   // fade a nebula out as you pass through it, rather than smearing a giant blob over the screen
   float huge = 1.0 - smoothstep(70.0, 150.0, px);
-  vColor = color * uOpacity * soft * huge;
+  vColor = color * uOpacity * soft * huge * glow;
   vShape = shape;
   gl_Position = projectionMatrix * viewMatrix * wp;
   gl_PointSize = clamp(max(px, uMinPx), 1.0, 150.0) * uPixelRatio;
@@ -1180,6 +1181,43 @@ void main() {
   float core = exp(-r2 * 16.0);
   float g = mix(cloud, 0.3 * cloud + core * 1.6, vShape) * edge;
   gl_FragColor = vec4(vColor * g, 1.0);
+}
+`;
+
+// A photograph of a nebula, on a flat panel that turns to face the camera. Where the picture
+// is bright it stands in front of the sky glow behind it; where it is black sky it adds nothing
+// and hides nothing. "Bright" is judged from a blurred copy of the picture (a coarse mip level),
+// so a thin dark dust lane inside a glowing cloud still blocks the glow behind it; a picture
+// that is cloud from edge to edge (uCover = 1) blocks it everywhere. Toward its border the
+// picture fades out along a superellipse, so a frame that cuts a cloud leaves no straight edge.
+export const PHOTO_VERT = /* glsl */ `
+uniform float uFlip;     // 1 = the picture is mirrored against the sky
+varying vec2 vUv;
+void main() {
+  vUv = vec2(mix(uv.x, 1.0 - uv.x, uFlip), uv.y);
+  gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
+}
+`;
+export const PHOTO_FRAG = /* glsl */ `
+precision highp float;
+uniform sampler2D map;
+uniform float uOpacity;
+uniform float uGain;
+uniform vec2 uEdge;      // the superellipse's power, and how far out (0..1) the fade begins
+uniform float uCover;    // least share of the sky behind that the picture hides (1 = all of it)
+uniform float uLod;      // the mip level that blurs the picture to about a thirtieth of its width
+varying vec2 vUv;
+void main() {
+  vec2 p = abs(vUv * 2.0 - 1.0);
+  float r = pow(pow(p.x, uEdge.x) + pow(p.y, uEdge.x), 1.0 / uEdge.x);
+  float edge = 1.0 - smoothstep(uEdge.y, 1.0, r);
+  float m = edge * uOpacity;
+  float around = dot(textureLod(map, vUv, uLod).rgb, vec3(0.3, 0.55, 0.15));
+  // (a picture that hides everything lets go of the sky sooner than it fades itself, so its
+  // dim outskirts leave no dark rim against a bright background)
+  float cover = max(uCover * edge, smoothstep(0.012, 0.10, around));
+  // premultiplied: the picture's light, and how much of what lies behind it is let through
+  gl_FragColor = vec4(texture2D(map, vUv).rgb * (uGain * m), cover * m);
 }
 `;
 

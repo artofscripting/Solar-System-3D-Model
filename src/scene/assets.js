@@ -49,10 +49,19 @@ export class Assets {
    * Load a texture (cached by file name). Resolves to null if it can't be fetched, so callers
    * simply keep their placeholder.
    */
-  load(file, { srgb = true, repeatX = true, mipmaps = true } = {}) {
-    const key = `${file}|${srgb}|${repeatX}`;
+  load(file, opts = {}) {
+    const key = `${file}|${opts.srgb ?? true}|${opts.repeatX ?? true}`;
     let p = this.cache.get(key);
-    if (p) return p;
+    if (!p) this.cache.set(key, p = this.fetch(file, opts));
+    return p;
+  }
+
+  /**
+   * Load a texture without keeping it: for maps that come and go (a nebula's photograph while
+   * the camera is near it), which the caller disposes of when done. Resolves to null on failure.
+   */
+  fetch(file, { srgb = true, repeatX = true, mipmaps = true } = {}) {
+    let p;
     this.pending++;
     this.onProgress?.(this.pending);
     const url = /^(https?:)?\/\//.test(file) ? file : this.base + file;
@@ -85,7 +94,6 @@ export class Assets {
         }, undefined, viaImage);
       } else viaImage();
     });
-    this.cache.set(key, p);
     return p;
   }
 }
